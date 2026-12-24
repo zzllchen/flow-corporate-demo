@@ -9,7 +9,7 @@
 
   /* ---------- the list of what was read: tick, correct, add ---------- */
   function review(files) {
-    const rows = [], st = { read: 0, of: files.length, busy: true }; let p = null;
+    const rows = [], st = { read: 0, of: files.length, busy: true, turn: 0 }; let p = null;
     const look = () => rows.forEach((r, i) => { r.s = X.invoiceIn(r.v, rows.slice(0, i).filter((x) => !x.v.why).map((x) => x.v)); if (r.s.state !== 'ok') r.on = false; });
     const chosen = () => rows.filter((r) => r.on && r.s.state === 'ok'), ready = () => rows.some((r) => r.s.state === 'ok'), RANK = { fill: 0, not: 1, locked: 1, ok: 2, have: 3 };
     const put = (v, file) => { rows.push({ v: Object.assign({ missing: [], look: [], file }, v), on: true }); look(); };
@@ -25,17 +25,20 @@
       return h('div', { class: 'upl-row' + (ok ? '' : ' no') }, h('label', { class: 'upl-tick' }, mark), h('div', { class: 'upl-what' }, h('b', { raw: name }), h('small', {}, s.state === 'not' ? T(WHY[v.why]) + (v.name || v.no ? ` · ${v.file}` : '') : h('span', { raw: facts })), pill), v.total && s.state !== 'not' ? h('span', { class: 'upl-amt tnum', raw: rm(v.total) }) : null, off || ['credit', 'bill', 'statement'].includes(v.why) ? h('span', { class: 'upl-gap' }) : ui.btn('', { icon: 'edit', small: true, kind: 'plain', label: 'Change', onclick: () => change(r) }));
     }
     const foot = () => p && p.paint();
-    p = ui.panel({ title: () => (st.busy ? T('Reading {a} of {b}', { a: Math.min(st.read + 1, st.of), b: st.of }) : st.of === 1 && rows.every((r) => r.s.state === 'not' && !['credit', 'bill', 'statement', 'other'].includes(r.v.why)) ? T('This file can\'t be read') : T('{n} invoices read', { n: rows.filter((r) => r.s.state !== 'not').length })), sub: () => (st.busy || !ready() ? '' : T('{a} to add', { a: rm(sum(chosen(), (r) => r.v.total)) })), wide: true, live: false, hold: true, class: 'upl', onclose: () => { st.gone = true; },
+    p = ui.panel({ title: () => (st.busy ? T('Reading {a} of {b}', { a: Math.min(st.read + 1, st.of), b: st.of }) : st.of === 1 && rows.every((r) => r.s.state === 'not' && !['credit', 'bill', 'statement', 'other'].includes(r.v.why)) ? T('This file can\'t be read') : T('{n} invoices read', { n: rows.filter((r) => r.s.state !== 'not').length })), sub: () => (st.busy || !ready() ? '' : T('{a} to add', { a: rm(sum(chosen(), (r) => r.v.total)) })), wide: true, live: false, hold: true, class: 'upl', keep: () => rows.some((r) => ['ok', 'fill'].includes(r.s.state)), back: () => { if (st.busy) go(); }, onclose: () => { st.turn++; },
       body: () => [st.busy ? ui.bar(st.read / (st.of || 1)) : null, rows.length ? h('div', { class: 'upl-list' }, rows.slice().sort((a, b) => RANK[a.s.state] - RANK[b.s.state]).map(row)) : null],
       foot: (api) => { const n = chosen().length; return [ui.btn('Cancel', { onclick: () => api.close() }), !st.busy && !ready() ? null : ui.btn(n === 1 ? T('Add 1 invoice') : T('Add {n} invoices', { n }), { kind: 'primary', icon: 'check', disabled: st.busy || !n, onclick: () => { const l = chosen().map((r) => Object.assign({}, r.v, { cusId: r.s.cus ? r.s.cus.id : '' })); ui.closeAll(); ui.undoable(n === 1 ? T('1 invoice added') : T('{n} invoices added', { n }), () => F.addInvoices(l)); } })]; } });
-    (async () => {
-      for (const f of files) {
-        if (st.gone) return; let got = { why: 'type', pages: [] }; if (isPdf(f)) got = await M.pdfPages(f, { max: 400 }); let l = [{ why: got.why }];
+    async function go() {
+      const me = ++st.turn;
+      while (st.read < files.length) {
+        const f = files[st.read]; let got = { why: 'type', pages: [] }; if (isPdf(f)) got = await M.pdfPages(f, { max: 400 }); let l = [{ why: got.why }];
         if (!got.why) { try { l = X.readInvoicePdf(got.pages); if (l.length === 1 && (l[0].why === 'other' || !l[0].no) && X.readStatementPdf(got.pages).rows.length > 2) l = [{ why: 'statement' }]; } catch (e) { console.warn('The invoice could not be read', e); l = [{ why: 'broken' }]; } }
-        l.forEach((v) => put(v, f.name)); st.read++; if (!st.gone) p.paint();
+        if (st.turn !== me) return;      // closed in the meantime: it goes on when it is opened again
+        l.forEach((v) => put(v, f.name)); st.read++; p.paint();
       }
-      st.busy = false; if (!st.gone) p.paint();
-    })();
+      st.busy = false; p.paint();
+    }
+    go();
     return p;
   }
 
@@ -74,7 +77,7 @@
         inv ? ui.btn('Try sample invoices', { icon: 'doc', kind: 'tint', onclick: () => make(async () => review([await sampleInvoices()])) }) : null, bank ? ui.btn('Try the sample statement', { icon: 'bank', kind: 'tint', onclick: () => make(async () => M.readPdf(await M.samplePdf(acc.id))) }) : null)) : null,
       bank ? h('details', { class: 'mon-pic' }, h('summary', { style: { padding: '10px 0' } }, 'Paste the statement instead'), h('div', { class: 'stackv', style: { gap: '10px' } }, area, h('div', {}, ui.btn('Read it', { icon: 'check', onclick: () => M.takeStatement(area.value, 'pasted') })))) : null);
   }
-  const open = (o) => ui.panel({ title: 'Upload files', wide: true, live: false, body: () => boxes(o) });
+  const open = (o) => ui.panel({ title: 'Upload files', wide: true, live: false, keep: true, body: () => boxes(o) });
   // a file dropped beside a box must not replace the page
   if (root.document) ['dragover', 'drop'].forEach((k) => root.document.addEventListener(k, (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files') && !e.defaultPrevented) e.preventDefault(); }));
 

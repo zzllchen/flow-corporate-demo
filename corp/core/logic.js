@@ -35,7 +35,7 @@
   X.real = (inv) => (inv.paid || []).filter((p) => !p.credit && !p.off);      // money that really came in: a credit note or a write-off also closes an invoice, but nobody paid
   X.invTotal = (inv) => (inv.total != null ? inv.total : X.totals(inv).total);
   X.balance = (inv) => (inv.status === 'Draft' || inv.status === 'Cancelled' ? 0 : r2(X.invTotal(inv) - X.paid(inv)));
-  X.daysLate = (inv) => (X.balance(inv) > 0.005 ? Math.max(0, diff(inv.due, today())) : 0);
+  X.daysLate = (inv) => (inv.due && X.balance(inv) > 0.005 ? Math.max(0, diff(inv.due, today())) : 0);
   X.invState = (inv) => {
     if (inv.status === 'Draft' || inv.status === 'Cancelled') return inv.status;
     if (inv.credit) return 'Credit note';

@@ -123,7 +123,7 @@
   };
   function askNext(id) {
     const d = db.get('deals', id); if (!d) return; const v = { on: d.nextOn, next: d.next };
-    const p = ui.panel({ title: 'Saved on the deal', center: true, live: false,
+    const p = ui.panel({ title: 'Saved on the deal', center: true, live: false, keep: true,
       body: () => [dayChips(v.on, (x) => { v.on = x; p.paint(); }), h('div', { class: 'ff' }, h('label', { for: 'salNext' }, 'Next step'), h('input', { id: 'salNext', type: 'text', value: v.next, oninput: (e) => { v.next = e.target.value; } }))],
       foot: (api) => ui.btn(T('Try again {d}', { d: FC.fDay(v.on) }), { kind: 'primary', icon: 'check', onclick: () => { db.set('deals', id, { next: v.next, nextOn: v.on }); api.close(); ui.toast(T('Next: {x}, {d}', { x: v.next, d: FC.fDay(v.on) })); } }) });
   }
@@ -168,8 +168,8 @@
     function write() {
       el.classList.remove('read');
       const a = h('textarea', { rows: 3, placeholder: sample, 'aria-label': 'What happened', oninput: (e) => { st.text = e.target.value; go.disabled = !st.text.trim(); } }); a.value = st.text;
-      const mic = Rec ? speaker((s) => { st.text = s; a.value = s; go.disabled = !s; }, () => a.value) : null;
-      const go = ui.btn('Read it', { icon: 'spark', kind: 'tint', disabled: !st.text.trim(), onclick: () => { if (mic) mic.stopTalking(); read(); } });
+      const mic = Rec ? speaker((s) => { a.value = s; a.dispatchEvent(new Event('input', { bubbles: true })); }, () => a.value) : null; el.words = () => st.text.trim();
+      const go = ui.btn('Read it', { icon: 'spark', kind: p.bare ? 'primary' : 'tint', disabled: !st.text.trim(), onclick: () => { if (mic) mic.stopTalking(); read(); } });
       el.replaceChildren(h('header', {}, icon('spark'), h('div', {}, h('b', {}, 'Tell Flow what happened')), ui.linkBtn('Try an example', () => { st.text = sample; a.value = sample; go.disabled = false; })), a, h('div', { class: 'rowx' }, go, mic));
     }
     function read() {
@@ -188,16 +188,16 @@
       el.classList.add('read');
       const found = [r.type !== 'note' ? 1 : 0, r.budget ? 1 : 0, r.next ? 1 : 0, r.nextOn ? 1 : 0].reduce((a, b) => a + b, 0);
       el.replaceChildren(h('header', {}, icon('spark'), h('div', {}, h('b', {}, 'Check what Flow understood'), h('small', {}, found ? T('{n} things found', { n: found }) : T('Saved as a note')))), h('div', { class: 'msgbox' }, marked(st.text.trim(), r)), f.el,
-        h('div', { class: 'rowx sal-end' }, ui.btn('Back', { small: true, kind: 'plain', onclick: write }), ui.btn('Save', { icon: 'check', kind: 'primary', onclick: () => { if (!f.check()) return; const x = f.values, id = dealId || x.dealId, text = st.text.trim(); st.text = ''; write(); ui.undoable('Saved on the deal', () => F.contact(id, { type: x.type, text, next: x.next, nextOn: x.nextOn, value: x.val ? r.budget : null, stage: x.up ? 'Site visit' : '', ai: true })); if (p.onsaved) p.onsaved(id); } })));
+        h('div', { class: 'rowx sal-end' }, ui.btn('Back', { small: true, kind: 'plain', onclick: write }), ui.btn('Save', { icon: 'check', kind: 'primary', onclick: () => { if (!f.check()) return; const x = f.values, id = dealId || x.dealId, text = st.text.trim(); st.text = ''; write(); ui.undoable('Saved on the deal', () => F.contact(id, { type: x.type, text, next: x.next, nextOn: x.nextOn, value: x.val ? r.budget : null, stage: x.up ? 'Site visit' : '', ai: true })); st.text = ''; if (p.onsaved) p.onsaved(id); } })));
     }
     write(); return el;
   }
-  const tellAnywhere = () => { let p = null; const el = teller('', { bare: true, onsaved: (id) => { p.close(); FC.open('deals', id); } }); p = ui.panel({ title: 'Log a call or visit', center: true, live: false, class: 'sal-tellp', body: () => el }); };
+  const tellAnywhere = () => { let p = null; const el = teller('', { bare: true, onsaved: (id) => { p.close(); FC.open('deals', id); } }); p = ui.panel({ title: 'Log a call or visit', center: true, live: false, keep: true, class: 'sal-tellp', body: () => el }); };
 
   /* ---------- before a call: the number, why, and what to know. After it: say what happened ---------- */
   function callSheet(id, onsaved) {
     const d = db.get('deals', id); if (!d) { gone(); return; } const c = cusOf(d), w = X.followWhy(d), q = X.dealQuote(d), tell = teller(id, { type: 'call', bare: true, onsaved: () => { p.close(); if (onsaved) onsaved(); } });
-    const p = ui.panel({ title: T('Call {w}', { w: c.contact || c.name }), sub: c.contact ? c.name : '', center: true, live: false, class: 'sal-call', body: () => [
+    const p = ui.panel({ title: T('Call {w}', { w: c.contact || c.name }), sub: c.contact ? c.name : '', center: true, live: false, keep: true, class: 'sal-call', body: () => [
       h('div', { class: 'sal-num' }, icon('phone'), h('b', { class: 'tnum', raw: c.phone || T('No phone number saved') }), c.phone ? ui.btn('Copy', { small: true, icon: 'copy', onclick: () => ui.copy(c.phone) }) : null, c.phone && !db.settings().demo ? h('a', { class: 'fb sm tint', href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, 'Start the call') : null, db.settings().demo ? ui.demo('The number is made up, so there is no call button.') : null),
       ui.kv([[T('About'), raw(`${d.title} · ${rm0(d.value)}`)], w ? [T('Why now'), whyChips(w)] : null, q ? [T('Quotation'), h('span', { class: 'rowx', style: { gap: '8px' } }, raw(q.no), quotePill(q))] : null, seeOwed(c) && db.where('invoices', (i) => i.cusId === c.id).length ? [T('They pay'), h('span', { class: 'rowx' }, ui.pill(X.habit(c.id).label, X.habit(c.id).tone), payChips(X.habit(c.id)))] : null]), tell] });
   }
@@ -302,7 +302,7 @@
   function openDeal(id) {
     if (!FC.can('sales', 'view')) { noEntry(); return; } if (!db.get('deals', id)) { gone(); return; }
     const tell = canEdit() ? teller(id) : null, st = { all: false };
-    ui.panel({ title: () => (db.get('deals', id) || {}).title || '', class: 'sal-deal',
+    ui.panel({ keep: () => !!(tell && tell.words()), title: () => (db.get('deals', id) || {}).title || '', class: 'sal-deal',
       sub: () => { const d = db.get('deals', id); return d ? h('p', {}, linkTo(cusOf(d).name, () => FC.open('customers', d.cusId)), h('span', { raw: ` · ${FC.emp(d.owner)}${d.source ? ' · ' + T(d.source) : ''}` })) : null; },
       body: (api) => {
         const d = db.get('deals', id); if (!d) return ui.empty({ icon: 'folder', title: 'This deal was deleted' });
@@ -319,9 +319,9 @@
           h('div', { class: 'sect' }, h('h4', {}, 'What happened so far'), ev.length ? ui.timeline(ev.slice(0, st.all ? 99 : 6)) : h('p', { class: 'mut small gapless' }, 'Nothing yet'), ev.length > 6 && !st.all ? h('div', {}, ui.linkBtn(T('Show all {n}', { n: ev.length }), () => { st.all = true; api.paint(); })) : null)];
       },
       foot: (api) => {
-        const d = db.get('deals', id); if (!d || !canEdit()) return [ui.btn('Close', { onclick: () => api.close() })]; const shut = !X.stage(d.stage).limit, q = X.dealQuote(d), job = db.get('projects', d.projId);
+        const d = db.get('deals', id); if (!d || !canEdit()) return [ui.btn('Close', { onclick: () => api.shut() })]; const shut = !X.stage(d.stage).limit, q = X.dealQuote(d), job = db.get('projects', d.projId);
         const more = ui.btn('', { icon: 'dots', label: 'More', onclick: (e) => ui.menu(e.currentTarget, [{ name: 'Edit', icon: 'edit', run: () => editDeal(d) }, { name: 'Add a task', icon: 'task', run: () => (FC.newTask ? FC.newTask({ title: d.title, who: d.owner, due: d.nextOn }) : null) }].concat(shut ? [] : ['-'], shut ? [] : asideItems(d), ['-', { name: 'Delete', icon: 'trash', danger: true, run: () => removeDeal(d, api) }])) });
-        if (shut) return [more, job ? ui.btn('Open the job', { icon: 'tool', kind: 'primary', onclick: () => FC.open('projects', job.id) }) : q ? ui.btn('Open the quotation', { icon: 'doc', kind: 'primary', onclick: () => FC.open('quotes', q.id) }) : ui.btn('Close', { onclick: () => api.close() })];
+        if (shut) return [more, job ? ui.btn('Open the job', { icon: 'tool', kind: 'primary', onclick: () => FC.open('projects', job.id) }) : q ? ui.btn('Open the quotation', { icon: 'doc', kind: 'primary', onclick: () => FC.open('quotes', q.id) }) : ui.btn('Close', { onclick: () => api.shut() })];
         return [more, ui.btn('Lost', { onclick: () => lost(d) }), ui.btn('Won', { icon: 'check', onclick: () => won(d) }), ui.btn('Follow up', { icon: 'chat', kind: 'primary', onclick: () => FC.followUp(id) })];
       } });
   }
@@ -335,7 +335,7 @@
       if (c && c.id !== of) { of = c.id; if (me().role !== 'sales' && sellers().some((e) => e.id === c.owner)) f.set('owner', c.owner); } };      // their own salesperson, until somebody picks another
     const f = ui.form([{ k: 'cus', label: 'Who is asking?', need: true, auto: !v.cus, span: true, ph: 'Company or person', list: () => db.where('customers', (c) => c.type !== 'Counter').map((c) => c.name) }, { k: 'title', label: 'What do they want?', need: true, span: true, ph: '8 units for a new office' }, { k: 'value', label: 'Rough value', type: 'money', min: 0 }, { k: 'phone', label: 'Phone', type: 'tel', show: (x) => !known(x) }, { k: 'next', label: 'Next step', need: true }, { k: 'nextOn', label: 'On', type: 'date', need: true, min: today() }, { k: 'source', label: 'Came from', type: 'select', options: SOURCES }, { k: 'owner', label: 'Salesperson', type: 'select', options: sellers().map((e) => ({ id: e.id, name: e.name, raw: 1 })) }], v, { onchange: look });
     look(v);
-    ui.panel({ title: 'New deal', live: false, hold: true, body: (api) => [h('button', { type: 'button', class: 'sal-paste', onclick: () => { api.close(); newQuote(); } }, h('span', { class: 'iic' }, icon('spark')), h('div', {}, h('b', {}, 'Have their message? Paste it instead')), icon('chev')), f.el, tip], foot: (api) => [ui.btn('Cancel', { onclick: () => api.close() }), ui.btn('Save deal', { kind: 'primary', onclick: () => {
+    ui.panel({ title: 'New deal', live: false, hold: true, body: (api) => [h('button', { type: 'button', class: 'sal-paste', onclick: () => { api.shut(); newQuote(); } }, h('span', { class: 'iic' }, icon('spark')), h('div', {}, h('b', {}, 'Have their message? Paste it instead')), icon('chev')), f.el, tip], foot: (api) => [ui.btn('Cancel', { onclick: () => api.close() }), ui.btn('Save deal', { kind: 'primary', onclick: () => {
       if (!f.check()) return; const x = f.values; let d;
       ui.undoable(T('Deal added: {t}', { t: x.title }), () => { const c = known(x) || db.add('customers', { name: x.cus.trim(), type: 'Project', terms: 14, owner: x.owner, limit: 20000, reg: '', tin: '', email: '', phone: x.phone || '', addr: '', contact: '', lang: 'en', date: today() }); d = db.add('deals', { title: x.title.trim(), cusId: c.id, stage: 'Enquiry', owner: x.owner, date: today(), value: +x.value || 0, source: x.source, campId: x.campId || '', next: x.next, nextOn: x.nextOn, close: addDays(today(), 30), lost: '', closed: '' }); F.activity(d.id, c.id, 'note', `${x.source} enquiry. ${x.title.trim()}.`); db.log('Added deal {t}', { vars: { t: d.title }, module: 'sales', ref: d.id }); });
       api.close(); FC.open('deals', d.id);
@@ -374,21 +374,21 @@
   /* one customer at a time: why, what to say, when to try again. Nothing leaves before a person presses send in their own WhatsApp or email */
   function oneByOne(list) {
     const ids = list.map((w) => w.d.id), got = { sent: 0, skip: 0, lost: 0, rm: 0 }; let i = 0, cur = null;
-    const load = () => { const d = db.get('deals', ids[i]); if (!d) { cur = null; return; } const m = words(d); cur = { d, c: cusOf(d), m, w: X.followWhy(d) || list[i], lang: m.texts[m.lang] ? m.lang : 'en', on: nextTry(m.sit).on, call: null }; cur.text = m.texts[cur.lang]; };
-    const step = (sent, shut) => { if (sent) { got.sent++; got.rm += cur.d.value; } else if (shut) got.lost++; else got.skip++; i++; if (i < ids.length) load(); p.paint(); p.body.scrollTop = 0; };
+    const load = () => { const d = db.get('deals', ids[i]); if (!d) { cur = null; return; } const m = words(d); cur = { d, c: cusOf(d), m, w: X.followWhy(d) || list[i], lang: m.texts[m.lang] ? m.lang : 'en', on: nextTry(m.sit).on, call: null, mine: {} }; cur.text = m.texts[cur.lang]; };
+    const step = (sent, shut) => { if (sent) { got.sent++; got.rm += cur.d.value; } else if (shut) got.lost++; else got.skip++; i++; if (i < ids.length) load(); p.saved(); p.paint(); p.body.scrollTop = 0; };
     const send = (how) => { const { d, c, m, text, on } = cur; if (how === 'Email') ui.mail(c.email || '', m.subject, text); else ui.wa(db.settings().demo ? '' : c.phone, text); F.contact(d.id, { type: how === 'Email' ? 'email' : 'whatsapp', text, next: TRY[m.sit][1], nextOn: on }); ui.toast(T('Saved. Next try {d}', { d: FC.fDay(on) })); step(true); };
     load(); const names = { en: 'English', ms: 'Bahasa Malaysia', zh: '中文' }, end = () => i >= ids.length;
-    const p = ui.panel({ title: () => (end() ? 'That is everyone' : 'Follow-ups'), sub: () => (end() ? '' : T('{a} of {b}', { a: i + 1, b: ids.length })), center: true, wide: true, live: false, hold: true, class: 'sal-run',
+    const p = ui.panel({ title: () => (end() ? 'That is everyone' : 'Follow-ups'), sub: () => (end() ? '' : T('{a} of {b}', { a: i + 1, b: ids.length })), center: true, wide: true, live: false, hold: true, strip: true, class: 'sal-run',
       body: () => {
         if (end()) return [h('div', { class: 'sal-done' }, h('span', { class: 'eic' }, icon('check')), h('b', { raw: T('{a} covered', { a: rm0(got.rm) }) }), chips(chip('check', T('{n} contacted', { n: got.sent }), 'ok'), got.skip ? chip('', T('{n} skipped', { n: got.skip })) : null, got.lost ? chip('x', T('{n} closed as lost', { n: got.lost }), 'bad') : null))];
         if (!cur) return ui.note('info', 'This deal is no longer here.'); const { d, c, w, m } = cur, q = X.dealQuote(d);
         return [ui.bar(i / ids.length),
           h('div', { class: 'sal-head' }, ui.avatar(c.name), h('div', {}, h('b', { raw: c.name }), h('small', {}, raw(c.contact ? c.contact + (c.phone ? ' · ' : '') : ''), c.phone ? h('span', { class: 'nowrap', raw: c.phone }) : '')), h('div', { class: 'sal-amt' }, h('b', { class: 'tnum', raw: rm0(d.value) }), linkTo(q ? q.no : T('Open the deal'), () => (q ? FC.open('quotes', q.id) : FC.open('deals', d.id))))),
           h('div', { class: 'sal-why1' }, h('b', { raw: d.title }), whyChips(w), seeOwed(c) && X.habit(c.id).count ? h('span', { class: 'rowx', style: { gap: '6px' } }, ui.pill(X.habit(c.id).label, X.habit(c.id).tone), payChips(X.habit(c.id))) : null),
-          cur.call ? cur.call : [h('div', { class: 'rowx sb' }, ui.segments(Object.keys(names).map((l) => ({ id: l, name: names[l] })), cur.lang, (l) => { cur.lang = l; cur.text = m.texts[l]; p.paint(); }, 'Language'), ui.tag(FITS[m.sit])), (() => { const a = h('textarea', { rows: 8, 'aria-label': 'Message', oninput: (e) => { cur.text = e.target.value; } }); a.value = cur.text; return a; })(), h('div', { class: 'sal-again' }, h('small', {}, 'No answer? Try again on'), dayChips(cur.on, (x) => { cur.on = x; p.paint(); }))]];
+          cur.call ? cur.call : [h('div', { class: 'rowx sb' }, ui.segments(Object.keys(names).map((l) => ({ id: l, name: names[l] })), cur.lang, (l) => { cur.mine[cur.lang] = cur.text; cur.lang = l; cur.text = l in cur.mine ? cur.mine[l] : m.texts[l]; p.paint(); }, 'Language'), ui.tag(FITS[m.sit])), (() => { const a = h('textarea', { rows: 8, 'aria-label': 'Message', oninput: (e) => { cur.text = e.target.value; } }); a.value = cur.text; return a; })(), h('div', { class: 'sal-again' }, h('small', {}, 'No answer? Try again on'), dayChips(cur.on, (x) => { cur.on = x; p.paint(); }))]];
       },
       foot: (api) => (end() ? [ui.btn('Done', { kind: 'primary', onclick: () => api.close() })] : !cur ? [ui.btn('Next', { onclick: () => step(false) })] : cur.call ? [ui.btn('Back to the message', { onclick: () => { cur.call = null; p.paint(); } })]
-        : [cur.m.sit === 'last' ? ui.btn('Close as lost', { kind: 'plain', class: 'dangerlink', onclick: () => lost(cur.d, () => step(false, true)) }) : null, ui.btn('Skip', { kind: 'plain', onclick: () => step(false) }), ui.btn('I phoned them', { icon: 'phone', onclick: () => { cur.call = teller(cur.d.id, { type: 'call', bare: true, onsaved: () => step(true) }); p.paint(); } }), cur.c.email ? ui.btn('Email', { icon: 'mail', onclick: () => send('Email') }) : null, ui.btn('WhatsApp', { icon: 'whatsapp', kind: 'primary', onclick: () => send('WhatsApp') })]) });
+        : [cur.m.sit === 'last' ? ui.btn('Close as lost', { kind: 'plain', class: 'dangerlink', onclick: () => lost(cur.d, () => step(false, true)) }) : null, ui.btn('Skip', { kind: 'plain', onclick: () => step(false) }), ui.btn('I phoned them', { icon: 'phone', onclick: () => { cur.call = cur.told = cur.told || teller(cur.d.id, { type: 'call', bare: true, onsaved: () => step(true) }); p.paint(); } }), cur.c.email ? ui.btn('Email', { icon: 'mail', onclick: () => send('Email') }) : null, ui.btn('WhatsApp', { icon: 'whatsapp', kind: 'primary', onclick: () => send('WhatsApp') })]) });
   }
 
   /* ---------- customers ---------- */
@@ -446,19 +446,19 @@
 
   function openCustomer(id) {
     if (!FC.can('sales', 'view')) { noEntry(); return; } if (!db.get('customers', id)) { gone(); return; }
-    const st = { tab: 'all', map: false, all: false };
+    const st = { tab: 'all', map: false, all: false, note: '' };
     const statement = (c) => FC.docs.preview('statement', c, { list: db.where('invoices', (i) => i.cusId === c.id && X.balance(i) > 0.005).sort(FC.by((i) => i.due)) });
-    ui.panel({ wide: true, class: 'sal-cusp', title: () => (db.get('customers', id) || {}).name || '', sub: () => { const c = db.get('customers', id); return c ? h('p', { raw: [T(KIND[c.type] || c.type), T('with {w}', { w: FC.emp(c.owner) || T('nobody') }), T('{n} days credit', { n: c.terms })].join(' · ') }) : null; },
+    ui.panel({ wide: true, keep: () => !!st.note.trim(), class: 'sal-cusp', title: () => (db.get('customers', id) || {}).name || '', sub: () => { const c = db.get('customers', id); return c ? h('p', { raw: [T(KIND[c.type] || c.type), T('with {w}', { w: FC.emp(c.owner) || T('nobody') }), T('{n} days credit', { n: c.terms })].join(' · ') }) : null; },
       body: (api) => {
         const c = db.get('customers', id); if (!c) return ui.empty({ icon: 'building', title: 'This customer was deleted' });
         const money = seeOwed(c), counter = c.type === 'Counter', tabs = [['all', 'Overview'], ['deals', 'Deals and quotations'], money ? ['money', 'Invoices and payments'] : null, counter ? null : ['jobs', 'Jobs'], ['notes', 'Contacts and notes']].filter(Boolean);
         return [h('div', { class: 'ptab', role: 'tablist' }, tabs.map(([k, n]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === k), class: st.tab === k ? 'on' : '', onclick: () => showTab(st, api, k) }, n)))].concat(({ all: overview, deals: dealsTab, money: moneyTab, jobs: jobsTab, notes: notesTab })[st.tab](c, st, api));
       },
       foot: (api) => {
-        const c = db.get('customers', id); if (!c) return [ui.btn('Close', { onclick: () => api.close() })]; const money = seeOwed(c), late = money && X.habit(id).open.some((i) => X.daysLate(i) > 0), owes = money && X.credit(id).owed > 0, deal = X.openDeals().filter((d) => d.cusId === id)[0], miss = missing(c), sell = canEdit();
+        const c = db.get('customers', id); if (!c) return [ui.btn('Close', { onclick: () => api.shut() })]; const money = seeOwed(c), late = money && X.habit(id).open.some((i) => X.daysLate(i) > 0), owes = money && X.credit(id).owed > 0, deal = X.openDeals().filter((d) => d.cusId === id)[0], miss = missing(c), sell = canEdit();
         return [editCus() ? ui.btn('', { icon: 'edit', label: 'Edit', onclick: () => editCustomer(c) }) : null, owes ? ui.btn('Statement', { icon: 'doc', onclick: () => statement(c) }) : null, late && FC.remind && (sell || FC.can('finance', 'edit')) ? ui.btn('Reminder', { icon: 'bell', onclick: () => FC.remind(id) }) : null,
           editCus() && c.type !== 'Counter' ? ui.btn('WhatsApp', { icon: 'whatsapp', kind: 'wa', onclick: (e) => ui.menu(e.currentTarget, [{ head: 'Message ready for' }, deal && sell ? { name: 'Follow-up', sub: deal.title, icon: 'chat', run: () => FC.followUp(deal.id) } : null, miss.length ? { name: 'Ask for e-invoice details', sub: T('{x} missing', { x: miss.map((x) => T(x)).join(', ') }), icon: 'doc', run: () => askDetails(c) } : null, { name: 'Write my own', icon: 'edit', run: () => hello(c) }]) }) : null,
-          sell ? ui.btn('New quotation', { icon: 'plus', kind: 'primary', onclick: () => { api.close(); quoteFor(c.id); } }) : ui.btn('Close', { onclick: () => api.close() })];
+          sell ? ui.btn('New quotation', { icon: 'plus', kind: 'primary', onclick: () => { api.close(); quoteFor(c.id); } }) : ui.btn('Close', { onclick: () => api.shut() })];
       } });
   }
   const showTab = (st, api, k) => { st.tab = k; api.paint(); api.body.scrollTop = 0; const on = api.body.querySelector('.ptab .on'), row = on && on.parentNode; if (row) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; };      // a phone shows only some tabs at once
@@ -493,10 +493,10 @@
   function notesTab(c, st, api) {
     const people = [{ name: c.contact, phone: c.phone, email: c.email, main: 1 }].concat(c.people || []).filter((p) => p.name || p.phone), edit = editCus(), l = db.where('activities', (a) => a.cusId === c.id).map((a) => Object.assign(actItem(a), { deal: db.get('deals', a.dealId) })).sort(FC.by((x) => x.at, -1));
     const person = (i) => ui.formPanel({ title: i == null ? 'Add a person' : 'Edit person', one: true, values: i == null ? {} : c.people[i], danger: i == null ? null : { name: 'Remove', run: () => ui.undoable('Removed', () => db.set('customers', c.id, { people: c.people.filter((x, k) => k !== i) })) }, fields: [{ k: 'name', label: 'Name', need: true, auto: true }, { k: 'role', label: 'What they do', ph: 'Accounts, site manager, owner' }, { k: 'phone', label: 'Phone', type: 'tel' }, { k: 'email', label: 'Email', type: 'email' }], onsave: (v) => { const p = (c.people || []).slice(); if (i == null) p.push(v); else p[i] = v; db.set('customers', c.id, { people: p }); db.log('Changed the contacts of {c}', { vars: { c: c.name }, module: 'sales', ref: c.id }); } });
-    const box = h('textarea', { rows: 2, placeholder: 'Panel billing goes to head office', 'aria-label': 'Write a note' });
+    const box = h('textarea', { rows: 2, placeholder: 'Panel billing goes to head office', 'aria-label': 'Write a note', oninput: (e) => { st.note = e.target.value; } }); box.value = st.note;      // not added yet: another tab, or a change elsewhere, does not wipe it
     return [h('section', { class: 'sect' }, h('div', { class: 'rowx sb' }, h('h4', {}, 'People'), edit ? ui.btn('Add a person', { icon: 'plus', small: true, onclick: () => person() }) : null), people.length ? h('div', { class: 'ilist' }, people.map((p, i) => h('div', { class: 'irow' }, ui.avatar(p.name || '?', 'sm'), h('div', {}, h('b', { raw: p.name || T('No name') }), h('small', { raw: [p.main ? T('Main contact') : p.role, p.phone, p.email].filter(Boolean).join(' · ') })), edit && p.phone ? ui.btn('', { icon: 'whatsapp', small: true, label: 'WhatsApp', onclick: () => hello(Object.assign({}, c, { contact: p.name, phone: p.phone, email: p.email })) }) : null, edit ? ui.btn('', { icon: 'edit', small: true, kind: 'plain', label: 'Edit', onclick: () => (p.main ? editCustomer(c) : person(i - (people[0].main ? 1 : 0))) }) : null))) : h('p', { class: 'mut small gapless' }, 'Nobody yet')),
       c.note ? ui.note('info', h('span', { raw: c.note })) : null,
-      h('section', { class: 'sect' }, h('h4', {}, 'Notes and contact'), edit ? h('div', { class: 'sal-addnote' }, box, ui.btn('Add', { small: true, onclick: () => { if (!box.value.trim()) { box.focus(); return; } const text = box.value.trim(); ui.undoable('Note added', () => { db.add('activities', { dealId: '', cusId: c.id, type: 'note', date: today(), by: me().id, text }); }); } })) : null,
+      h('section', { class: 'sect' }, h('h4', {}, 'Notes and contact'), edit ? h('div', { class: 'sal-addnote' }, box, ui.btn('Add', { small: true, onclick: () => { if (!box.value.trim()) { box.focus(); return; } const text = box.value.trim(); st.note = ''; ui.undoable('Note added', () => { db.add('activities', { dealId: '', cusId: c.id, type: 'note', date: today(), by: me().id, text }); }); } })) : null,
         l.length ? ui.timeline(l.slice(0, st.all ? 200 : 8).map((x) => Object.assign(x, { when: [x.when, x.deal ? x.deal.title : ''].filter(Boolean).join(' · ') }))) : h('p', { class: 'mut small gapless' }, 'Nothing yet'), l.length > 8 && !st.all ? h('div', {}, ui.linkBtn(T('Show all {n}', { n: l.length }), () => { st.all = true; api.paint(); })) : null)];
   }
 
@@ -539,7 +539,7 @@
       Object.assign(map, X.spread(st.from, ppl)); if (st.how === 'pick') t.cus.forEach((c) => { if (st.pick[c.id]) map[c.id] = st.pick[c.id]; });
       let k = 0; t.deals.forEach((d) => { if (!map[d.cusId]) map[d.id] = ppl[k++ % ppl.length]; }); t.leads.concat(t.tasks).forEach((x) => { map[x.id] = ppl[k++ % ppl.length]; }); return { map, to: ppl[0] };
     };
-    const p = ui.panel({ wide: true, live: false, class: 'sal-hand', title: () => (st.done ? 'Handed over' : 'Hand over'), sub: () => { const e = db.get('employees', st.from); return st.done ? T('{n} records moved', { n: st.done.n }) : e ? h('p', { raw: e.name + (e.lastDay ? ', ' + T('last day {d}', { d: FC.fDay(e.lastDay) }) : '') }) : ''; },
+    const p = ui.panel({ wide: true, live: false, keep: () => !st.done && Object.keys(st.pick || {}).length > 0, class: 'sal-hand', title: () => (st.done ? 'Handed over' : 'Hand over'), sub: () => { const e = db.get('employees', st.from); return st.done ? T('{n} records moved', { n: st.done.n }) : e ? h('p', { raw: e.name + (e.lastDay ? ', ' + T('last day {d}', { d: FC.fDay(e.lastDay) }) : '') }) : ''; },
       body: () => {
         if (st.done) return [h('div', { class: 'ilist' }, st.done.list.map((x) => { const c = db.get('customers', x.cusId); return h('div', { class: 'irow' }, ui.avatar(x.to, 'sm'), h('div', {}, h('b', { raw: c.name }), h('small', { raw: T('now with {w}', { w: FC.emp(x.to) }) })), st.sent.has(c.id) ? ui.pill('Sent', 'ok') : ui.btn('Introduce', { icon: 'whatsapp', small: true, kind: 'tint', onclick: () => intro(c, st.from, x.to, () => { st.sent.add(c.id); p.paint(); }) })); }))];
         const t = things(), pl = plan(), to = (id, cusId) => pl.map[id] || pl.map[cusId] || pl.to, total = t.cus.length + t.deals.length + t.leads.length + t.tasks.length;
@@ -594,7 +594,7 @@
     const t = today(), x = X.pace(e.target || 0, soldBy(e.id, ms0(), t)), l = X.likely(ms0(), FC.monthEnd(t), e.id), inv = db.where('invoices', (i) => i.by === e.id && i.date >= ms0() && !['Draft', 'Cancelled'].includes(i.status)).sort(FC.by((i) => X.totals(i).net, -1)), deals = X.openDeals().filter((d) => d.owner === e.id).sort(FC.by((d) => d.value, -1)), seeMoney = FC.can('finance', 'view') || lead() || e.id === me().id;
     ui.panel({ title: e.name, sub: T(e.position), body: () => [h('div', { class: 'sal-facts' }, fact('Sold this month', rm0(x.sold), e.target ? T('{p} of {a}', { p: FC.pct(x.done), a: rm0(e.target) }) : ''), fact('Needed a day', x.left ? rm0(x.perDay) : '–', T('{n} days left', { n: x.days })), fact('Likely to come in', rm0(l.likely), likelySub(l))),
       h('div', { class: 'sect' }, h('h4', {}, 'Invoiced this month'), inv.length ? h('div', { class: 'ilist' }, inv.slice(0, 8).map((i) => h(seeMoney ? 'button' : 'div', { type: seeMoney ? 'button' : null, class: 'irow', onclick: seeMoney ? () => openInv(i) : null }, h('div', {}, h('b', { raw: cusOf(i).name }), h('small', { raw: `${i.no} · ${FC.fShort(i.date)}` })), h('span', { class: 'iend tnum', raw: rm0(X.totals(i).net) })))) : h('p', { class: 'mut small gapless' }, 'Nothing invoiced yet this month')),
-      h('div', { class: 'sect' }, h('h4', {}, T('Open deals: {a}', { a: rm0(sum(deals, (d) => d.value)) })), deals.length ? h('div', { class: 'ilist' }, deals.map((d) => h('button', { type: 'button', class: 'irow', onclick: () => FC.open('deals', d.id) }, h('div', {}, h('b', { raw: d.title }), h('small', { raw: cusOf(d).name })), h('span', { class: 'iend' }, h('span', { class: 'tnum', raw: rm0(d.value) }), h('small', { style: { display: 'block' } }, d.stage))))) : h('p', { class: 'mut small gapless' }, 'No open deals'))], foot: (api) => [ui.btn('Close', { onclick: () => api.close() }), seeMoney ? ui.btn('Commission', { icon: 'coins', kind: 'primary', onclick: () => commPanel(e, ms0(), t) }) : null] });
+      h('div', { class: 'sect' }, h('h4', {}, T('Open deals: {a}', { a: rm0(sum(deals, (d) => d.value)) })), deals.length ? h('div', { class: 'ilist' }, deals.map((d) => h('button', { type: 'button', class: 'irow', onclick: () => FC.open('deals', d.id) }, h('div', {}, h('b', { raw: d.title }), h('small', { raw: cusOf(d).name })), h('span', { class: 'iend' }, h('span', { class: 'tnum', raw: rm0(d.value) }), h('small', { style: { display: 'block' } }, d.stage))))) : h('p', { class: 'mut small gapless' }, 'No open deals'))], foot: (api) => [ui.btn('Close', { onclick: () => api.shut() }), seeMoney ? ui.btn('Commission', { icon: 'coins', kind: 'primary', onclick: () => commPanel(e, ms0(), t) }) : null] });
   }
   function commPanel(e, a, b) {
     const c = X.commission(e.id, a, b), rate = c.rate + '%';

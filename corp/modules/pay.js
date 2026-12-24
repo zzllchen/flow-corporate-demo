@@ -66,8 +66,9 @@
 
   /* ---------- snap a receipt: the claim fills itself in ---------- */
   const tidy = (s) => { const t = String(s || '').trim(); return t && t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s(/&-])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bSdn\.? Bhd\b\.?/i, 'Sdn Bhd') : t; };
+  const editing = new Set();                           // the claims that are open to be changed
   FC.newClaim = (values) => {
-    const v = values || {}, old = v.id ? db.get('claims', v.id) : null, lines = (old ? old.lines : v.lines || []).map((l) => Object.assign({}, l)), st = { id: old ? old.id : '', note: old ? old.note || '' : v.note || '', sent: null, gone: false };
+    const v = values || {}, old = v.id ? db.get('claims', v.id) : null, lines = (old ? old.lines : v.lines || []).map((l) => Object.assign({}, l)), st = { id: old ? old.id : '', note: old ? old.note || '' : v.note || '', sent: null, gone: false }, who = my();
     const boss = () => { const n = (A.rules().find((r) => r.kind === 'claim') || { steps: [{ by: 'manager' }] }).steps[0], p = A.approverFor(n.by, my()); return p.id; };
     const box = h('div', { class: 'pay-new' }), list = h('div', { class: 'pay-lines' }), top = h('div', {}), foot = h('div', { class: 'pay-foot' });
     const draft = () => ({ id: st.id, empId: my(), date: today(), status: 'Draft', lines: lines.filter((l) => !l._busy) });
@@ -75,14 +76,14 @@
     const jobs = () => db.where('projects', (j) => ['In progress', 'Planned'].includes(j.status)).sort(FC.by((j) => ((j.team || []).includes(my()) || j.lead === my() ? '0' : '1') + j.name)).map((j) => ({ id: j.id, name: j.name, raw: 1 })), camps = () => (FC.sees('marketing', 'view') ? db.where('campaigns', (c) => !['Done', 'Closed', 'Ended'].includes(c.status)).map((c) => ({ id: c.id, name: c.name, raw: 1 })) : []);
 
     function add(l) { const x = Object.assign({ id: db.newId('lines'), date: '', cat: '', shop: '', amount: null, receipt: '', projId: v.projId || '', campId: v.campId || '', how: 'Typed' }, l); lines.push(x); list.append(card(x)); head(); check(); return x; }
-    function drop(l) { const i = lines.indexOf(l); lines.splice(i, 1); l._gone = true; if (l._el) l._el.remove(); head(); check(); ui.toast('Taken out', { action: { label: 'Undo', run: () => { l._gone = false; lines.splice(i, 0, l); repaint(); } } }); }
+    function drop(l) { const i = lines.indexOf(l); lines.splice(i, 1); l._gone = true; if (l._el) l._el.remove(); head(); check(); ui.toast('Taken out', { action: { label: 'Undo', run: () => { l._gone = false; lines.splice(i, 0, l); if (l._wait) queue = queue.then(() => read(l, l._file)); repaint(); } } }); }
     const repaint = () => { list.replaceChildren(...lines.map(card)); head(); check(); };
 
     /* one after another: each file is kept small, read, and its fields filled in. What the reader is not sure of is marked */
     let queue = Promise.resolve();
-    function files(fs) { Array.from(fs || []).slice(0, 20).forEach((f) => { const l = add({ how: 'Photo', _busy: true, _wait: true, _url: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' }); queue = queue.then(() => read(l, f)); }); }
+    function files(fs) { Array.from(fs || []).slice(0, 20).forEach((f) => { const l = add({ how: 'Photo', _busy: true, _wait: true, _file: f, _url: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' }); queue = queue.then(() => read(l, f)); }); }
     async function read(l, f) {
-      if (st.gone || l._gone) return; l._wait = false; l._t = Date.now(); swap(l); const tick = setInterval(() => { const s = l._el && l._el.querySelector('.pay-sec'); if (s) s.textContent = T('{n} s', { n: Math.round((Date.now() - l._t) / 1000) }); }, 400);
+      if (st.gone || l._gone || !l._wait) return; l._wait = false; l._t = Date.now(); swap(l); const tick = setInterval(() => { const s = l._el && l._el.querySelector('.pay-sec'); if (s) s.textContent = T('{n} s', { n: Math.round((Date.now() - l._t) / 1000) }); }, 400);
       try {
         const pdf = /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || '');
         try { const pic = pdf ? (await root.Lazy.need('pdf'), await root.Receipts.renderFirstPage(await f.arrayBuffer())) : await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(f)); l.img = shrink(pic); if (pic.close) pic.close(); /* a phone photo is big: let go of it at once */ if (pdf) l._url = l.img; swap(l); } catch (e) { /* a picture this browser can't open (HEIC on Android): the plain icon, not a broken picture, and the reader says why */ if (l._url) { URL.revokeObjectURL(l._url); l._url = ''; swap(l); } }
@@ -91,7 +92,7 @@
         if (out.refused) l._why = out.refused;
         else Object.assign(l, { cat: FROM[x.category] || (CATS.includes(x.category) ? x.category : x.category ? 'Other' : ''), shop: tidy(x.name), date: near(x.date), receipt: x.receiptNo || '', amount: x.amount ? r2(parseFloat(String(x.amount).replace(/,/g, ''))) : null, how: 'Photo' });
         l._look = out.refused ? [] : [].concat(x.review || [], l.date && l.date !== x.date ? ['date'] : []).map((k) => ({ category: 'cat', name: 'shop', receiptNo: 'receipt' }[k] || k)).concat(['cat', 'shop', 'date', 'amount'].filter((k) => !l[k])); l._read = !out.refused; l._ms = Date.now() - l._t;
-      } catch (e) { console.warn('Reading the receipt failed', e); l._why = T('This file could not be read.'); } finally { clearInterval(tick); l._busy = false; if (!st.gone && !l._gone) { swap(l); check(); head(); } }
+      } catch (e) { console.warn('Reading the receipt failed', e); l._why = T('This file could not be read.'); } finally { clearInterval(tick); l._busy = false; if (!st.gone && !l._gone) { swap(l); check(); head(); } if (st.late) asDraft(); }
     }
     const swap = (l) => { const el = l._el, n = card(l); if (el && el.parentNode) el.replaceWith(n); check(); };
 
@@ -134,8 +135,20 @@
       top.replaceChildren(h('div', { class: 'pay-add' + (small ? ' small' : '') }, touch ? h('label', { class: 'fb primary pay-cam', tabindex: '0', onkeydown: enter }, icon('camera'), h('span', {}, 'Take a photo'), pick(true)) : null, zone), h('div', { class: 'pay-alt' }, h('button', { type: 'button', class: 'flink', onclick: () => add({ cat: 'Mileage', how: 'Mileage', date: today(), km: null }) }, icon('map'), T('Mileage, {r} a km', { r: rm(rate()) })), h('button', { type: 'button', class: 'flink', onclick: () => add({ date: today() }) }, icon('edit'), 'Type it in')), ...(demo() && lines.length < 3 ? [shelf()] : []));
     }
     box.append(old && old.status === 'Rejected' && old.reason ? ui.note('wait', h('span', {}, h('b', {}, 'Sent back:'), ' ', raw(old.reason))) : '', top, list);
-    const p = ui.panel({ title: old ? T('Claim {n}', { n: old.no }) : 'New claim', wide: true, live: false, hold: true, class: 'pay-panel', body: () => box, foot: () => foot,
-      onclose: () => { st.gone = true; lines.forEach((l) => { if (l._url && l._url.startsWith('blob:')) URL.revokeObjectURL(l._url); }); if (st.sent || !lines.some((l) => !l._busy && (l.amount || l.img)) || old) return; const c = F.saveClaim({ id: st.id, empId: my(), lines: lines.filter((l) => !l._busy).map(clean), note: st.note, status: 'Draft' }, false); ui.toast('Kept as a draft, not sent', { action: { label: 'Delete it', run: () => { db.del('claims', c.id); } } }); } });
+    /* shut: a new claim becomes a draft by itself, once its last receipt is read. A claim that was there already is not touched: what was changed in it can be opened again */
+    const was = old ? JSON.stringify(lines.map(clean)) : '', changed = () => !!old && !st.sent && (busy() || JSON.stringify(lines.map(clean)) !== was);
+    const over = () => { st.gone = true; st.late = false; lines.forEach((l) => { if (l._url && l._url.startsWith('blob:')) URL.revokeObjectURL(l._url); }); };
+    const asDraft = () => {
+      const had = st.id ? db.get('claims', st.id) : null; if (st.id && !had) { over(); return; }      // the draft was deleted
+      /* somebody has gone on with that draft in the meantime, sent it or has it open: it is theirs, and what is read later becomes a draft of its own */
+      if (had && (had.status !== 'Draft' || editing.has(st.id) || JSON.stringify(had.lines) !== st.put)) { const has = new Set(JSON.parse(st.put).map((x) => x.id)); for (let i = lines.length; i--;) if (has.has(lines[i].id)) lines.splice(i, 1); st.id = ''; }
+      const l = lines.filter((x) => !x._busy && (x.amount || x.img || String(x.shop || '').trim())), save = () => { const c = F.saveClaim({ id: st.id, empId: who, lines: l.map(clean), note: st.note, status: 'Draft' }, false); st.id = c.id; st.put = JSON.stringify(c.lines); return c; };
+      if (busy()) { if (!st.late) ui.toast('Still reading. It is kept as a draft.'); st.late = true; if (l.length) save(); if (root.FlowUpdate) root.FlowUpdate.hold(120000); return; }      // what is read already is safe at once
+      over(); if (!l.length) return;
+      const c = save(); ui.toast('Kept as a draft, not sent', { action: { label: 'Delete it', run: () => { db.del('claims', c.id); } } });
+    };
+    if (old) editing.add(old.id);
+    const p = ui.panel({ title: old ? T('Claim {n}', { n: old.no }) : 'New claim', wide: true, live: false, hold: true, class: 'pay-panel', body: () => box, foot: () => foot, keep: changed, back: () => { if (old) editing.add(old.id); }, onclose: () => { if (old) editing.delete(old.id); if (changed()) return; if (old || st.sent) over(); else asDraft(); } });
     p.el.addEventListener('paste', (e) => { const f = Array.from((e.clipboardData || {}).files || []); if (f.length) { e.preventDefault(); files(f); } });
     repaint(); warm(); if (v.files) files(v.files); return p;
   };
@@ -262,7 +275,7 @@
         part('Paid by the company on top', [['EPF', x.eEpf], ['SOCSO', x.eSocso], ['EIS', x.eEis]]),
         h('div', { class: 'pay-trio' }, h('div', {}, h('small', {}, 'Annual leave left'), h('b', {}, T('{n} days', { n: left.left }))), h('div', {}, h('small', {}, 'Sick leave left'), h('b', {}, T('{n} days', { n: sick.left }))), h('div', {}, h('small', {}, yr.length < +r.month.slice(5) ? T('EPF, last {n} months', { n: yr.length }) : T('EPF in {y}', { y: r.month.slice(0, 4) })), h('b', {}, fig(sum(yr, (y) => y.epf + y.eEpf))))),
         st.open ? explain(r, x, px, prev, e, st, pn) : h('button', { type: 'button', class: 'pay-ask', onclick: () => { st.open = true; pn.paint(); setTimeout(() => { const t = pn.body.querySelector('.pay-exp'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); } }, icon('help'), h('span', {}, h('b', {}, 'Explain this payslip'), h('small', {}, 'Every line, with its source')), icon('chev'))];
-    }, foot: (api) => [own && get().status === 'Paid' ? ui.btn('Something is wrong', { kind: 'plain', onclick: () => { api.close(); FC.go('company/support'); } }) : null, ui.btn('Close', { onclick: () => api.close() }), ui.btn('Save as PDF', { icon: 'download', kind: 'primary', onclick: () => savePdf(get(), row()) })] });
+    }, foot: (api) => [own && get().status === 'Paid' ? ui.btn('Something is wrong', { kind: 'plain', onclick: () => { api.close(); FC.go('company/support'); } }) : null, ui.btn('Close', { onclick: () => api.shut() }), ui.btn('Save as PDF', { icon: 'download', kind: 'primary', onclick: () => savePdf(get(), row()) })] });
     return pn;
   }
   // the sum in a few words; the rest of the sentence and the official table behind Why?
@@ -358,7 +371,7 @@
     const ot = Object.assign({}, live(runOf(m)).inputs.ot), auto = X.otHours(m), wait = X.staff().map((e) => ({ e, w: X.month(e, m).otWait })).filter((x) => x.w).sort(FC.by((x) => x.w, -1)), hold = { add: '' };
     ui.panel({ title: 'Overtime', sub: '1.5 × hourly pay. 1 hour = basic ÷ 26 ÷ 8', live: false, hold: true, body: (api) => { const l = X.staff().filter((e) => ot[e.id] != null); return [h('div', { class: 'ilist' }, l.map((e) => { const amt = h('span', { class: 'iend tnum', raw: rm(((ot[e.id] || 0) * e.salary * 1.5) / 208) }); return h('div', { class: 'irow' }, ui.avatar(e.id, 'sm'), h('div', {}, h('b', { raw: e.name }), h('small', {}, auto[e.id] === ot[e.id] ? T('confirmed in Attendance') : T('typed in'))), h('label', { class: 'pay-hrs' }, h('input', { type: 'number', inputmode: 'decimal', min: 0, max: 104, step: 0.5, value: ot[e.id], 'aria-label': T('Hours') + ' ' + e.name, oninput: (ev) => { ot[e.id] = +ev.target.value || 0; amt.textContent = rm((ot[e.id] * e.salary * 1.5) / 208); } }), ' h'), amt); }), l.length ? null : ui.empty({ icon: 'clock', title: 'No overtime yet', text: 'Add a person, or confirm the hours in Attendance.' })),
         h('div', { class: 'rowx' }, h('select', { 'aria-label': 'Add a person', onchange: (ev) => { if (ev.target.value) { ot[ev.target.value] = 0; api.paint(); } } }, h('option', { value: '' }, 'Add a person…'), X.staff().filter((e) => ot[e.id] == null && e.salary).map((e) => h('option', { value: e.id, raw: e.name })))),
-        wait.length ? ui.note('wait', h('span', {}, T('{n} h in the clock-out records are not confirmed yet: {w}.', { n: r2(sum(wait, (x) => x.w)), w: wait.slice(0, 3).map((x) => FC.empFirst(x.e.id)).join(', ') })), ui.btn('Confirm them', { small: true, onclick: () => { api.close(); FC.go('hr/attendance'); } })) : null, ui.note('info', 'Rest days and public holidays: own line', ui.btn('Open it', { small: true, onclick: () => { api.close(); dayPanel(m); } }))]; },
+        wait.length ? ui.note('wait', h('span', {}, T('{n} h in the clock-out records are not confirmed yet: {w}.', { n: r2(sum(wait, (x) => x.w)), w: wait.slice(0, 3).map((x) => FC.empFirst(x.e.id)).join(', ') })), ui.btn('Confirm them', { small: true, onclick: () => { api.shut(); FC.go('hr/attendance'); } })) : null, ui.note('info', 'Rest days and public holidays: own line', ui.btn('Open it', { small: true, onclick: () => { api.shut(); dayPanel(m); } }))]; },
       foot: (api) => [ui.btn('Cancel', { onclick: () => api.close() }), ui.btn('Use these hours', { kind: 'primary', onclick: () => { change(runOf(m), (t) => { t.otSet = {}; Object.keys(ot).forEach((id) => { if (ot[id] !== (auto[id] || 0)) t.otSet[id] = ot[id]; }); }); api.close(); ui.toast('Overtime updated'); } })] });
   }
   /* work on a rest day or a public holiday: one line for each day worked. What is typed for a person replaces what Attendance says */

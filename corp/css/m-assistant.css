@@ -35,7 +35,7 @@
 @media (max-width: 760px) {
   .ass-page .phead { gap: 8px; align-items: center; } .ass-page .ptitle { min-width: 0; } .ass-page .pacts { width: auto; } .ass-page .pacts > .fb { flex: none !important; } .ass-page:has(.ass-wrap) .phead { margin-bottom: 16px; } .ass-page:has(.ass-wrap) .pacts { margin-block: -8px; }
   .ass-wrap { height: calc(100vh - 282px); height: calc(100dvh - 226px); } .ass-wrap .msg.me { max-width: 90%; } .ass-start { grid-template-columns: minmax(0, 1fr); } .ass-start button { padding: 10px 12px; min-height: 54px; } .ass-start button:nth-child(n + 5) { display: none; } .ass-hello h2 { font-size: 21px; margin-bottom: 12px; } .ass-hello .mk { width: 44px; height: 44px; }
-  .ass-t { font-size: 13.4px; } .ass-tools .fb.sm.only { width: 38px; } .ass-wrap.ass-in { height: calc(93vh - 170px); height: calc(93dvh - 110px); } .ass-panel .pbody { padding: 12px 16px 12px; }
+  .ass-t { font-size: 13.4px; } .ass-tools .fb.sm.only { width: 38px; } .ass-wrap.ass-in { height: calc(88vh - 95px - var(--foot)); height: calc(93dvh - 95px - var(--foot)); } .ass-panel .pbody { padding: 12px 16px 12px; }
   .ass-kinds { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; } .ass-kinds button { flex: none; width: 112px; min-height: 76px; } .ass-do .fb { flex: 1; height: 46px; } .ass-do .fb.primary { flex: 1 1 100%; order: -1; } .ass-draft { padding: 14px !important; font-size: 16px; } .ass-can { grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 16px; }
 }
 /* upright: title and chat share the room between the two bars, so the box stays clear of the lower one when the title takes two lines */

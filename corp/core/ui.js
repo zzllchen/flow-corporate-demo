@@ -10,7 +10,7 @@
   const shut = (to) => !!to && !FC.has(to);
   function btn(label, o) {
     const p = o || {}; if (shut(p.go)) return null;
-    return h('button', { type: p.type || 'button', class: `fb ${p.kind || 'soft'}${p.small ? ' sm' : ''}${label ? '' : ' only'}${p.class ? ' ' + p.class : ''}`, onclick: p.go ? () => FC.go(p.go) : p.onclick, disabled: p.disabled, title: p.title || (label ? null : p.label), 'aria-label': label ? null : p.label },
+    return h('button', { type: p.type || 'button', class: `fb ${p.kind || 'soft'}${p.small ? ' sm' : ''}${label ? '' : ' only'}${label === 'Close' ? ' bye' : ''}${p.class ? ' ' + p.class : ''}`, onclick: p.go ? () => FC.go(p.go) : p.onclick, disabled: p.disabled, title: p.title || (label ? null : p.label), 'aria-label': label ? null : p.label },
       p.icon ? icon(p.icon) : null, label ? h('span', {}, label) : null, p.count ? h('b', { class: 'cnt' }, String(p.count)) : null);
   }
   const linkBtn = (label, to, ic) => (typeof to === 'string' && shut(to) ? null : h('button', { type: 'button', class: 'flink', onclick: typeof to === 'string' ? () => FC.go(to) : to }, label, ic ? icon(ic) : null));
@@ -165,37 +165,129 @@
   doc.addEventListener('pointerdown', (e) => { finger = { x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' }; }, true);
   doc.addEventListener('click', (e) => { if (e.detail > (finger && finger.mouse ? 1 : 0) && echo(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
-  function panel(o) {                                   // { title, sub, body: (api) => node | [], foot: (api) => node | [], wide, center, onclose, class, live }
+  /* a sheet follows the finger, as in other phone apps: pulled down (a drawer at the side of a tablet: pushed to the right). Let go past a third of it, or with a quick flick, and it is gone; otherwise
+     it springs back. The top strip always takes the finger. The rest of the sheet does when it is at its beginning: not on a slider or a signature, not while somebody types, not after a long press */
+  const where = (d, x) => { const m = /^matrix(3d)?\((.+)\)$/.exec(root.getComputedStyle(d).transform), v = m ? m[2].split(',') : []; return m ? +v[(m[1] ? 12 : 4) + (x ? 0 : 1)] : 0; }, shift = (x, n) => (n ? `translate${x ? 'X' : 'Y'}(${n}px)` : '');
+  const TYPES = 'textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=range]):not([type=file]):not([type=color])';
+  let gone = null;                                             // the sheet that is leaving just now
+  function pull(d, o, sideways, shut) {
+    let s = null, quiet = 0;
+    const up = (t, f) => { for (let n = t; n && n !== d; n = n.parentElement) if (f(n, root.getComputedStyle(n))) return true; return false; };
+    const near = (t, f) => { for (let n = t; n && n !== d; n = n.parentElement) if (f(n, root.getComputedStyle(n))) return n; return null; };
+    /* it runs out softly, as a list does on a phone; the next finger stops it */
+    let glide = 0; const run = (r) => { const a = r.last[0], z = r.last[r.last.length - 1]; let v = z && z.at > a.at && Date.now() - z.at < 60 ? (a.p - z.p) / (z.at - a.at) : 0, t = 0; const go = (now) => { if (t) { r.n[r.k] += v * (now - t); v *= Math.pow(0.998, now - t); } t = now; glide = Math.abs(v) > 0.03 ? root.requestAnimationFrame(go) : 0; }; if (Math.abs(v) > 0.15) glide = root.requestAnimationFrame(go); };
+    const start = (t, x, y) => {
+      const still = !!glide; if (glide) { root.cancelAnimationFrame(glide); glide = 0; }
+      const top = stack[stack.length - 1], a = doc.activeElement; s = null; if (!top || top.el !== d || t === d || t.closest('.toasts, .fmenu') || (vv && vv.scale > 1.02)) return;      // a message or a little menu on the sheet is not the sheet; and somebody who has zoomed in moves around with this finger
+      const head = !!t.closest('.phd'); s = { t, x, y, head, still, max: 0, at: Date.now(), on: false, way: sideways(), no: !head && (o.strip || (a && d.contains(a) && a.matches(TYPES) && !a.matches('select, [type=date], [type=time], [type=month]'))) };
+    };
+    const move = (x, y, e) => {
+      if (!s) return; const dx = x - s.x, dy = y - s.y, go = s.way ? dx : dy, off = Math.abs(s.way ? dy : dx); s.max = Math.max(s.max, Math.hypot(dx, dy));
+      if (!s.on) {
+        if (!d.contains(s.t)) { s = null; return; }
+        const own = (n, c) => n.matches('canvas, input[type=range]') || (c.touchAction === 'none' && !n.matches('.phd')), full = (n, c) => (s.way ? n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(c.overflowX) : n.scrollTop > 0);
+        /* claimed as a pull, and then the finger goes another way after all: the phone does not scroll any more for this finger, so it is done here */
+        if (s.tap && !s.roll && !(go > 0 && go >= off * 1.2) && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
+          const v = Math.abs(dy) >= Math.abs(dx), n = near(s.t, (q, c) => (v ? q.scrollHeight > q.clientHeight + 1 && /auto|scroll/.test(c.overflowY) : q.scrollWidth > q.clientWidth + 1 && /auto|scroll/.test(c.overflowX))); if (n) s.roll = { n, k: v ? 'scrollTop' : 'scrollLeft', v, at: (v ? n.scrollTop + dy : n.scrollLeft + dx), last: [] };
+        }
+        if (s.roll) { const r = s.roll, p = r.v ? dy : dx, at = Date.now(); e.preventDefault(); r.n[r.k] = r.at - p; r.last = r.last.filter((q) => at - q.at < 100).concat({ at, p }); return; }
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+          /* an iPhone starts to scroll by itself after 10 px and then keeps the finger: a move that looks like a pull is claimed before that. Safari gives no click any more for this finger, see tap() */
+          if (!s.head && !s.no && go > 2 && go > off * 1.2 && e.cancelable && Date.now() - s.at < 450 && !up(s.t, (n, c) => own(n, c) || full(n, c))) { e.preventDefault(); s.tap = true; }
+          return;
+        }
+        if (s.no || go <= 0 || go < off * 1.2 || e.cancelable === false || (!s.head && (Date.now() - s.at > 450 || up(s.t, full))) || up(s.t, own)) {
+          /* nothing to scroll under the finger: the page behind the sheet stays where it is */
+          if (Math.abs(dy) > Math.abs(dx) && e.cancelable && !up(s.t, (n, c) => own(n, c) || n.matches(TYPES) || (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(c.overflowY)))) { e.preventDefault(); s.tap = true; return; }
+          s = null; return;
+        }
+        Object.assign(s, { on: true, size: (s.way ? d.offsetWidth : d.offsetHeight) || 1, from: where(d, s.way), last: [] }); Object.assign(d.style, { animation: 'none', transition: 'none' }); d.classList.add('held');
+      }
+      e.preventDefault(); const n = Math.max(0, s.from + go - 8), at = Date.now(); s.n = n; s.last = s.last.filter((p) => at - p.at < 100).concat({ at, n });
+      d.style.transform = shift(s.way, n); d.style.setProperty('--dim', Math.max(0, 1 - n / s.size).toFixed(3));
+    };
+    /* a tap that slipped a little after all: the browser's own click is called off for certain, and the press is given here, once */
+    const tap = (q, e) => {
+      const p = e.changedTouches && e.changedTouches[0]; if (!p || q.max > 18 || q.still || Date.now() - q.at > 700 || !d.contains(q.t)) return;
+      e.preventDefault(); const f = q.t.closest('label, ' + TYPES), c = f && (f.control || f);
+      if (q.t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: root, detail: 1, clientX: p.clientX, clientY: p.clientY })) && c && c.matches(TYPES) && !c.disabled) c.focus();
+    };
+    const end = (lost, e) => {
+      const q = s; s = null; if (!q) return; if (q.still) quiet = Date.now(); if (!q.on) { if (q.roll) { if (!lost) run(q.roll); } else if (q.tap && !lost && e) tap(q, e); return; } d.classList.remove('held'); if (q.n > 9) quiet = Date.now();
+      const a = q.last[0], z = q.last[q.last.length - 1], speed = z && z.at > a.at && Date.now() - z.at < 80 ? (z.n - a.n) / (z.at - a.at) : 0;
+      if (!lost && ((q.n > Math.min(180, q.size / 3) && speed > -0.2) || (speed > 0.5 && q.n > 20))) { shut(Math.round(Math.max(130, Math.min(260, (q.size - q.n) / Math.max(speed, 1))))); return; }
+      d.style.transition = 'transform .32s cubic-bezier(.2, .9, .3, 1)'; d.style.transform = ''; d.style.removeProperty('--dim');
+      if (!lost && e && q.n <= 9) tap(q, e);      // it hardly moved: that was a press. Last, because the press may close the sheet
+    };
+    const follow = (e) => { if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY, e); }, let1 = (e) => end(e.type === 'touchcancel', e);
+    d.addEventListener('touchstart', (e) => {
+      if (e.touches.length > 1) { end(true); return; } const t = e.target; start(t, e.touches[0].clientX, e.touches[0].clientY); if (!s) return;
+      /* what the finger touched can be drawn anew while it is held, "Reading 2 of 6" for example: the finger is then only heard on the old piece, which is not in the sheet any more */
+      const c = new AbortController(), alone = (f) => (z) => { if (!d.contains(t)) f(z); if (z.type !== 'touchmove') c.abort(); };
+      t.addEventListener('touchmove', alone(follow), { passive: false, signal: c.signal }); ['touchend', 'touchcancel'].forEach((n) => t.addEventListener(n, alone(let1), { passive: false, signal: c.signal }));
+    }, { passive: true });
+    d.addEventListener('touchmove', follow, { passive: false }); ['touchend', 'touchcancel'].forEach((n) => d.addEventListener(n, let1, { passive: false }));
+    d.addEventListener('mousedown', (e) => {                    // a narrow window on a computer: the top strip only
+      if (e.button || !narrow() || !e.target.closest('.phd') || e.target.closest('button, a, input, select')) return; start(e.target, e.clientX, e.clientY);
+      const go = (z) => move(z.clientX, z.clientY, z), stop = () => { root.removeEventListener('mousemove', go); root.removeEventListener('mouseup', stop); end(); }; root.addEventListener('mousemove', go); root.addEventListener('mouseup', stop);
+    });
+    d.addEventListener('click', (e) => { if (Date.now() - quiet < 350) { e.preventDefault(); e.stopPropagation(); } }, true);      // the finger that let go of the sheet presses nothing in it
+  }
+
+  /* { title, sub, body: (api) => node | [], foot: (api) => node | [], wide, center, onclose, class, live, hold: a tap beside it does not shut it, strip: only its top strip can be pulled,
+       keep: shut by a person with something typed in it, it says so and can be opened again as it was. true, false, or a function that knows better: (typed) => typed() && ... ; back(): what to do when it is open again }
+     Somebody shuts it: the X, Escape, a pull, a tap beside it, the back key. api.close() is the program's own way: saved, or Cancel, so nothing is said */
+  function panel(o) {
     const d = h('dialog', { class: 'fpanel' + (o.wide ? ' wide' : '') + (o.center ? ' center' : '') + (o.class ? ' ' + o.class : '') });
-    const titleEl = h('div', { class: 'ph-t' }), bodyEl = h('div', { class: 'pbody' }), footEl = h('div', { class: 'pfoot' });
-    const api = { el: d, close, paint, body: bodyEl, live: o.live !== false }, back = place(doc.body);
+    const titleEl = h('div', { class: 'ph-t' }), bodyEl = h('div', { class: 'pbody' }), footEl = h('div', { class: 'pfoot' }), toolEl = h('div', { class: 'ph-x' }), tools = [].concat(o.tools || []).filter(Boolean);
+    const api = { el: d, close, shut, paint, body: bodyEl, live: o.live !== false, saved: () => { first.clear(); used = false; } }; let back = null, seen = 0;
+    /* what somebody has typed or picked: every box as it was when it was touched for the first time */
+    const keep = o.keep !== undefined ? o.keep : !!o.hold && !o.onclose, first = new Map(), val = (t) => (/^(checkbox|radio)$/.test(t.type) ? t.checked : t.value); let used = false;
+    const touch = (e) => { const t = e.target; if (e.type === 'click') { if (t.closest('.fform button')) used = true; return; } if (!t.matches('input, textarea, select') || t.type === 'search') return; if (e.type !== 'focusin') used = true; if (!first.has(t)) first.set(t, e.type === 'focusin' ? val(t) : /^(checkbox|radio)$/.test(t.type) ? !t.checked : ''); };
+    if (keep) ['focusin', 'input', 'change', 'click'].forEach((n) => bodyEl.addEventListener(n, touch, true));
+    const typed = () => used && (Array.from(first).some(([t, v]) => val(t) !== v && (v || val(t))) || Array.from(bodyEl.querySelectorAll('.fform')).some((f) => f.changed && f.changed()));
     function paint() {
       const top = bodyEl.scrollTop, keep = place(d);
       const t = typeof o.title === 'function' ? o.title() : o.title, sub = typeof o.sub === 'function' ? o.sub() : o.sub;
       titleEl.textContent = ''; titleEl.append(...[t && t.nodeType ? t : h('h2', {}, t || ''), sub ? (sub.nodeType ? sub : h('p', {}, sub)) : null].filter(Boolean));
       if (typeof t === 'string') d.setAttribute('aria-label', T(t));
       const b = [].concat(o.body(api)).flat().filter(Boolean); bodyEl.textContent = ''; bodyEl.append(...b);
-      const f = o.foot ? [].concat(o.foot(api)).flat().filter(Boolean) : []; footEl.textContent = ''; footEl.append(...f); footEl.hidden = !f.length;
+      const f = o.foot ? [].concat(o.foot(api)).flat().filter(Boolean) : []; let rest = f; toolEl.replaceChildren(...tools);
+      /* a phone: "..." stands beside the X, Delete at the end of what there is to read, and a line with nothing but Close is left out: the X and the pull do that. What stays is what the sheet is for */
+      if (narrow()) { const is = (x, c) => !!x.matches && x.matches(c), up = f.filter((x) => is(x, '.fb.only')), low = f.filter((x) => is(x, '.dangerlink')); toolEl.append(...up); bodyEl.append(...low); rest = f.filter((x) => !up.includes(x) && !low.includes(x)); if (!o.hold && rest.length === 1 && is(rest[0], '.bye')) rest = []; }
+      footEl.textContent = ''; footEl.append(...rest); footEl.hidden = !rest.length; toolEl.hidden = !toolEl.childNodes.length;
       bodyEl.scrollTop = top; if (keep) keep();
     }
     let off = null, done = false;
     d.addEventListener('click', (e) => { if (done && !(e.target.closest && e.target.closest('.toasts'))) { e.preventDefault(); e.stopPropagation(); } }, true);      // while the panel slides away its buttons are dead: a second tap on Save must not save twice
-    function close(v) { if (done) return; done = true; if (menuOff) menuOff(); if (off) off(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); d.classList.add('out'); setTimeout(() => { if (toastBox && d.contains(toastBox)) { (stack.length ? stack[stack.length - 1].el : doc.body).append(toastBox); lift(); } if (d.close) d.close(); d.remove(); if (back) back(); FC.emit('panel-gone'); }, 170); if (o.onclose) o.onclose(v); }
-    d.append(h('div', { class: 'pin' }, h('header', { class: 'phd' }, titleEl, o.tools ? h('div', { class: 'ph-x' }, o.tools) : null, btn('', { icon: 'x', kind: 'plain', label: 'Close', onclick: () => close() })), bodyEl, footEl));
-    d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
-    d.addEventListener('close', () => close());                 // the back gesture of an Android phone can shut a panel without asking: it still has to leave the list and tell its owner
+    const sideways = () => !narrow() && !o.center;
+    function shut(ms) { if (done) return; const lost = !!keep && (typeof keep === 'function' ? !!keep(typed) : typed()); close(undefined, ms); if (lost) setTimeout(() => toast('Closed without saving', { icon: 'info', back: true, action: { label: 'Open it again', run: again } }), (ms || (narrow() ? 240 : 170)) + 20); }      // only when the sheet has gone: a screen reader hears nothing from the page behind an open one
+    /* the same panel comes back, with every word, tick and place in it */
+    function again() { if (!done) return; if (d.isConnected) { setTimeout(again, 40); return; } done = false; d.classList.remove('out', 'far', 'held', 'keys', 'past'); d.removeAttribute('style'); if (o.live !== false) paint(); show(); if (o.back) o.back(); }
+    function close(v, ms) { if (done) return; done = true; seen = bodyEl.scrollTop; if (menuOff) menuOff(); if (off) off(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); leave(ms); setTimeout(() => { if (toastBox && d.contains(toastBox)) { (stack.length ? stack[stack.length - 1].el : doc.body).append(toastBox); lift(); } if (d.close) d.close(); d.remove(); if (back) back(); FC.emit('panel-gone'); }, ms || (narrow() ? 240 : 170)); if (o.onclose) o.onclose(v); }
+    /* it goes from where it is now, held by a finger or still on its way in; let go by a finger (ms) it goes all the way */
+    function leave(ms) { const x = sideways(); Object.assign(d.style, { animation: 'none', transition: 'none', transform: shift(x, where(d, x)) }); d.getBoundingClientRect(); Object.assign(d.style, { transition: '', transitionDuration: ms ? ms + 'ms' : '', transform: '' }); d.classList.add('out'); if (ms) d.classList.add('far'); gone = { d, at: Date.now() }; }
+    d.append(h('div', { class: 'pin' }, h('header', { class: 'phd' }, titleEl, toolEl, btn('', { icon: 'x', kind: 'plain', label: 'Close', onclick: () => shut() })), bodyEl, footEl));
+    d.addEventListener('cancel', (e) => { e.preventDefault(); shut(); });
+    d.addEventListener('close', () => { if (!d.open) shut(); });                 // the back gesture of an Android phone can shut a panel without asking: it still has to leave the list and tell its owner
+    pull(d, o, sideways, shut);
     let downOn = null;
     d.addEventListener('pointerdown', (e) => { downOn = e.target; });
-    d.addEventListener('click', (e) => { if (e.target === d && downOn === d && !o.hold) close(); });
-    doc.body.append(d); paint(); try { d.showModal(); } catch (e) { d.classList.add('flat'); d.setAttribute('open', ''); } stack.push(api); opens(); if (toastBox && toastBox.childNodes.length) { d.append(toastBox); lift(); }      // a message with Undo stays in reach when a panel opens right after it
-    titleEl.setAttribute('tabindex', '-1');
-    const auto = bodyEl.querySelector('[autofocus]'); if (auto && !narrow()) auto.focus(); else titleEl.focus({ preventScroll: true });
-    fitKeys();
-    if (o.live !== false) off = FC.on('change', () => { if (!done) paint(); });
+    d.addEventListener('click', (e) => { if (e.target === d && downOn === d && !o.hold) shut(); });
+    titleEl.setAttribute('tabindex', '-1'); doc.body.append(d); paint();
+    function show() {
+      /* one sheet makes room for the next in the same moment: the dark behind them stays as it is */
+      const hand = gone && Date.now() - gone.at < 60; d.classList.toggle('next', !!hand); if (hand) gone.d.classList.add('past');
+      back = place(doc.body); if (!d.isConnected) doc.body.append(d); try { d.showModal(); } catch (e) { d.classList.add('flat'); d.setAttribute('open', ''); } stack.push(api); opens(); if (toastBox && toastBox.childNodes.length) { d.append(toastBox); lift(); }      // a message with Undo stays in reach when a panel opens right after it
+      bodyEl.scrollTop = seen; const auto = bodyEl.querySelector('[autofocus]'); if (auto && !narrow()) auto.focus(); else titleEl.focus({ preventScroll: true });
+      fitKeys();
+      if (o.live !== false) off = FC.on('change', () => { if (!done) paint(); });
+    }
+    show();
     return api;
   }
   let menuOff = null;                                          // takes the open little menu away
-  const closeAll = () => { if (menuOff) menuOff(); stack.slice().forEach((p) => p.close()); };
+  const closeAll = (person) => { if (menuOff) menuOff(); if (!person && toastBox) toastBox.querySelectorAll('.toast.back').forEach((t) => t.remove()); stack.slice().forEach((p) => (person ? p.shut() : p.close())); };      // person: somebody went to another page, with the back key for example
 
   /* a phone's keyboard covers the bottom of the page without making the page smaller: an open panel, the search list and the messages move into the part still seen */
   const vv = root.visualViewport;
@@ -205,7 +297,7 @@
     const top = on ? vv.offsetTop + 'px' : '', under = on ? Math.max(0, full - vv.offsetTop - vv.height) + 'px' : '', high = on ? vv.height + 'px' : '';
     stack.forEach(({ el: d }) => {
       Object.assign(d.style, { top, bottom: under, maxHeight: high, height: on && !narrow() && !d.classList.contains('center') ? high : '' });
-      if (d.firstChild) d.firstChild.style.maxHeight = high;
+      if (d.firstChild) d.firstChild.style.maxHeight = high; d.classList.toggle('keys', on);
       const a = doc.activeElement; if (on && bring === true && a && a !== d && d.contains(a) && a.matches('input, textarea, select')) a.scrollIntoView({ block: 'nearest' });
     });
     const c = doc.querySelector('dialog.cmd');
@@ -231,7 +323,7 @@
     const p = o || {};
     if (!toastBox) toastBox = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
     (stack.length ? stack[stack.length - 1].el : doc.body).append(toastBox);       // a panel covers the page: the message goes inside it
-    const el = h('div', { class: 'toast ' + (p.tone || '') + (p.undo ? ' undo' : '') }, icon(p.icon || (p.tone === 'bad' ? 'warn' : 'check')), h('span', {}, text), p.action ? h('button', { type: 'button', onclick: () => { p.action.run(); gone(); } }, p.action.label) : null);
+    const el = h('div', { class: 'toast ' + (p.tone || '') + (p.undo ? ' undo' : '') + (p.back ? ' back' : '') }, icon(p.icon || (p.tone === 'bad' ? 'warn' : 'check')), h('span', {}, text), p.action ? h('button', { type: 'button', onclick: () => { p.action.run(); gone(); } }, p.action.label) : null);
     const gone = () => { el.classList.add('out'); setTimeout(() => el.remove(), 200); };
     if (p.undo) toastBox.querySelectorAll('.toast.undo').forEach((x) => x.remove());      // only the last step can be put back: an older Undo would silently take the newer step back too
     toastBox.append(el); while (toastBox.childNodes.length > 3) toastBox.firstChild.remove();
@@ -268,7 +360,7 @@
   const PICKED = ['select', 'person', 'people', 'chips'], WRONG = { date: 'Check the date', money: 'Check the amount', number: 'Check the number' };
   function form(fields, values, o) {
     const v = Object.assign({}, values), p = o || {}, refs = {};
-    const el = h('div', { class: 'fform' + (p.one ? ' one' : '') });
+    const el = h('div', { class: 'fform' + (p.one ? ' one' : '') }), was = JSON.stringify(v); el.changed = () => JSON.stringify(v) !== was;
     const opts = (f) => (typeof f.options === 'function' ? f.options(v) : f.options || []).map((x) => (x && x.id !== undefined ? x : { id: x, name: String(x) }));
     const shows = () => fields.forEach((x) => { const r = refs[x.k || x.label]; if (x.show && r) r.wrap.hidden = !x.show(v); });
     /* what is wrong with a box, in a few words ('' when it is fine), and the line under the box that says so */
@@ -331,11 +423,8 @@
     return api;
   }
   function formPanel(o) {                               // { title, sub, fields, values, save, onsave(values) -> false keeps it open, wide, intro, extra, danger }
-    const f = form(o.fields, o.values || {}, { onchange: o.onchange, one: o.one }), was = JSON.stringify(f.values); let meant = false, now = null;
-    const leave = (api) => { meant = true; api.close(); };
-    // shut by the X, Escape or the phone's back key with something typed: it can be opened again as it was
-    const again = () => { if (!meant && JSON.stringify(f.values) !== was) toast('Closed without saving', { action: { label: 'Open it again', run: show } }); };
-    const show = () => (now = panel({ onclose: again, title: o.title, sub: o.sub, wide: o.wide, live: false, hold: true, body: () => [o.intro || null, f.el, o.extra ? o.extra(f) : null], foot: (api) => [o.danger ? btn(o.danger.name, { kind: 'plain', class: 'dangerlink', onclick: () => { leave(api); o.danger.run(); } }) : null, btn('Cancel', { onclick: () => leave(api) }), btn(o.save || 'Save', { kind: 'primary', icon: o.saveIcon, onclick: () => { if (!f.check()) return; let r = false; meant = true; /* a save may close every panel itself */ try { r = o.onsave(f.values, api); } finally { if (r === false) meant = false; } if (r !== false) leave(api); } })] })), p = Object.assign({}, show(), { close: () => leave(now) });      // close(): the caller is done with the form, also after it was opened again
+    const f = form(o.fields, o.values || {}, { onchange: o.onchange, one: o.one });
+    const p = panel({ title: o.title, sub: o.sub, wide: o.wide, live: false, hold: true, keep: (typed) => f.el.changed() || typed(), body: () => [o.intro || null, f.el, o.extra ? o.extra(f) : null], foot: (api) => [o.danger ? btn(o.danger.name, { kind: 'plain', class: 'dangerlink', onclick: () => { api.close(); o.danger.run(); } }) : null, btn('Cancel', { onclick: () => api.close() }), btn(o.save || 'Save', { kind: 'primary', icon: o.saveIcon, onclick: () => { if (f.check() && o.onsave(f.values, api) !== false) api.close(); } })] });
     p.form = f;
     return p;
   }

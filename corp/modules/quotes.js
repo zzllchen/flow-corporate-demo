@@ -153,7 +153,7 @@
           miss.length || s.unknown.length ? null : ui.note('ok', 'Nothing is missing'),
           checks.length ? h('div', { class: 'sect' }, h('h4', {}, 'Please check'), h('ul', { class: 'checks' }, checks.map((c) => h('li', { class: 'wait' }, icon('info'), raw(c))))) : null));
     }
-    api = ui.panel({ title: 'Quotation from a message', wide: true, live: false, hold: true, class: 'quo-enq', onclose: () => timers.forEach(clearTimeout),
+    api = ui.panel({ title: 'Quotation from a message', wide: true, live: false, hold: true, class: 'quo-enq', keep: () => !!s.text.trim(), back: () => (s.step === 'read' ? read() : repaint()), onclose: () => timers.forEach(clearTimeout),
       body: () => (s.step === 'paste' ? paste() : s.step === 'read' ? reading() : found()),
       foot: () => { if (s.step === 'paste') return [ui.btn('Cancel', { onclick: () => api.close() }), ui.btn('Read the message', { icon: 'spark', kind: 'primary', onclick: read })]; if (s.step === 'read') return []; const t = total(); return [h('div', { class: 'quo-ft' }, h('b', { class: 'tnum', raw: rm(t.net) }), h('small', {}, t.tax ? T('before {a} service tax', { a: rm(t.tax) }) : 'no service tax')), ui.btn('Make the quotation', { icon: 'doc', kind: 'primary', disabled: !s.items.length, onclick: make })]; } });
     if (s.text) read();
@@ -166,9 +166,9 @@
   const maySend = (q) => me().role === 'owner' || q.status === 'Ready' || !hasRule(q).length;
   const showing = (id) => ui.stack.some((p) => p.quote === id);
 
-  function edit(rec, o) {
+  function edit(rec) {
     if (!canEdit()) { ui.toast('This role can\'t change quotations', { tone: 'bad' }); return null; }
-    const p0 = o || {}, q = Object.assign({ cusId: '', dealId: '', items: [], options: [], disc: 0, valid: addDays(today(), 30), terms: TERMS[0], note: '', site: '', status: 'Draft' }, rec ? clone(rec) : {}); if (!q.options) q.options = []; const start = JSON.stringify(q); let saved = false, api = null;
+    const q = Object.assign({ cusId: '', dealId: '', items: [], options: [], disc: 0, valid: addDays(today(), 30), terms: TERMS[0], note: '', site: '', status: 'Draft' }, rec ? clone(rec) : {}); if (!q.options) q.options = []; let start = JSON.stringify(q); let saved = false, api = null;
     const linesEl = h('div', { class: 'quo-lines' }), optEl = h('div', {}), totEl = h('div', { class: 'totals' }), sideEl = h('div', { class: 'quo-side' }), headEl = h('div', {});
     const n2 = (v) => (v == null || Number.isNaN(v) ? '' : v);
 
@@ -213,9 +213,9 @@
     function foot() { const t = X.totals(q), need = hasRule(q).length && me().role !== 'owner'; const el = api.el.querySelector('.pfoot'); if (!el) return; el.hidden = false; el.replaceChildren(h('div', { class: 'quo-ft' }, h('b', { class: 'tnum', raw: rm(t.total) }), h('small', {}, 'Total')), ui.btn('Preview', { icon: 'eye', onclick: () => { if (ok()) FC.docs.preview('quote', Object.assign({ no: q.no || T('Draft'), rev: 1, date: today(), by: me().id }, q)); } }), ...(need ? [ui.btn('Save draft', { onclick: () => save() }), ui.btn('Ask for approval', { icon: 'shield', kind: 'primary', onclick: ask })] : [ui.btn('Save', { icon: 'check', kind: 'primary', onclick: () => save() })])); }
     const term = h('select', { 'aria-label': 'Payment terms', onchange: (e) => { if (e.target.value === '+') { custom.hidden = false; custom.focus(); } else { custom.hidden = true; q.terms = e.target.value; } } }, TERMS.map((t) => h('option', { value: t }, t)), h('option', { value: '+' }, 'Other words…')), custom = h('input', { type: 'text', value: TERMS.includes(q.terms) ? '' : q.terms, hidden: TERMS.includes(q.terms), placeholder: 'Type the terms', 'aria-label': 'Payment terms in your own words', oninput: (e) => { q.terms = e.target.value; } }); term.value = TERMS.includes(q.terms) ? q.terms : '+';
     const valid = h('input', { type: 'date', value: q.valid, min: today(), 'aria-label': 'Valid until', onchange: (e) => { q.valid = e.target.value || q.valid; lit(); } }), dayBox = h('div', { class: 'fpick' }), lit = () => dayBox.replaceChildren(...[14, 30, 60].map((n) => { const d = addDays(today(), n); return h('button', { type: 'button', class: d === q.valid ? 'on' : '', 'aria-pressed': String(d === q.valid), onclick: () => { q.valid = d; valid.value = d; lit(); } }, T('{n} days', { n })); })); lit();
-    head(); draw();
+    head(); draw(); start = JSON.stringify(q);      // the first drawing fills in the customer's open deal by itself
     api = ui.panel({ title: rec && rec.no ? T('Edit {n}', { n: rec.no }) : 'New quotation', sub: rec && rec.rev > 1 ? T('Revision {n}', { n: rec.rev }) : '', wide: true, live: false, hold: true, class: 'quo-ed',
-      onclose: () => { if (!saved && JSON.stringify(q) !== start) ui.toast('Closed without saving', { action: { label: 'Open it again', run: () => edit(q, p0) } }); },
+      keep: () => !saved && JSON.stringify(q) !== start,
       body: () => h('div', { class: 'quo-ed2' }, h('div', { class: 'stackv' }, headEl, h('div', { class: 'sect' }, h('h4', {}, 'Items'), linesEl, picker({ onpick: add, onfree: (w) => { q.items.push({ pid: '', desc: w, unit: 'job', qty: 1, price: 0, cost: 0, disc: 0, tax: 0 }); draw(); const p = linesEl.lastChild.querySelector('.price input'); if (p) p.focus(); } }), optEl),
         h('div', { class: 'quo-sum' }, h('div', { class: 'quo-disc' }, h('span', { class: 'strong small' }, 'Discount on everything'), h('span', { class: 'quo-pc' }, discIn, h('i', { raw: '%' })), ui.linkBtn('Type the final price', finalPrice)), totEl),
         h('div', { class: 'fform' }, h('div', { class: 'ff' }, h('label', {}, 'Valid until'), valid, dayBox), h('div', { class: 'ff' }, h('label', {}, 'Payment terms'), term, custom), h('div', { class: 'ff span' }, h('label', {}, 'Note to the customer'), (() => { const a = h('textarea', { rows: 2, 'aria-label': 'Note to the customer', placeholder: 'Weekend work, what is not included', oninput: (e) => { q.note = e.target.value; } }); a.value = q.note || ''; return a; })()))), sideEl),
@@ -256,7 +256,7 @@
     if (st === 'Replaced') { const n = versions(q).pop(); out.push(ui.note('info', T('A newer version exists: revision {n}.', { n: n.rev }), ui.linkBtn('Open it', () => { ui.closeAll(); FC.open('quotes', n.id); }))); }
     return out;
   }
-  const showMessage = (q) => ui.panel({ title: 'The message it came from', center: true, wide: true, live: false, body: () => h('div', { class: 'msgbox', raw: q.fromText }), foot: (api) => ui.btn('Close', { onclick: () => api.close() }) });
+  const showMessage = (q) => ui.panel({ title: 'The message it came from', center: true, wide: true, live: false, body: () => h('div', { class: 'msgbox', raw: q.fromText }), foot: (api) => ui.btn('Close', { onclick: () => api.shut() }) });
   const extend = (id) => { const q = db.get('quotes', id); ui.undoable('14 more days', () => F.extendQuote(id, 14)); return q; };
   const revise = (id) => { const go = () => { const n = F.reviseQuote(id); ui.closeAll(); FC.open('quotes', n.id); edit(n); }; go(); };
   const follow = (q) => { if (FC.followUp && q.dealId) FC.followUp(q.dealId); else FC.docs.message({ title: 'Follow up', to: toOf(q), texts: followTexts(q), lang: cusOf(q.cusId).lang, onsent: () => { F.activity(q.dealId, q.cusId, 'whatsapp', `Followed up on ${q.no}`); ui.toast('Noted on the customer'); } }); };
@@ -284,13 +284,13 @@
   const canFile = () => { const n = root.navigator; try { return (FC.narrow() || root.matchMedia('(pointer: coarse)').matches) && !!n.share && !!n.canShare && n.canShare({ files: [new root.File(['x'], 'x.pdf', { type: 'application/pdf' })] }); } catch (e) { return false; } };      // phones and tablets: the share window of a computer often has no WhatsApp in it
   /* the PDF and the words leave together through the phone's own share list. The PDF is made while the box opens: an iPhone shares only straight from the tap */
   function shareBox(o, file, made, onsent, byLink) {
-    let lang = o.texts[o.lang] ? o.lang : 'en', text = o.texts[lang], busy = false, shut = false;
-    const other = () => { if (shut) return; p.close(); byLink({ texts: Object.assign({}, o.texts, { [lang]: text }), lang }); };
+    let lang = o.texts[o.lang] ? o.lang : 'en', text = o.texts[lang], busy = false, shut = false, failed = false; const mine = {}, own = () => Object.keys(o.texts).some((l) => (l === lang ? text : l in mine ? mine[l] : o.texts[l]) !== o.texts[l]);
+    const other = () => { if (shut) return; p.close(); byLink({ typed: own(), texts: Object.assign({}, o.texts, mine, { [lang]: text }), lang }); };
     const go = (how) => { if (busy || !file()) return; busy = true; root.navigator.share({ files: [file()], text, title: o.subject }).then(() => { p.close(); onsent(how); }, (e) => { busy = false; if (e.name !== 'AbortError') other(); }); };      // closed without choosing: nothing is marked as sent
-    const p = ui.panel({ title: o.title, sub: o.to.name, live: false, center: true, onclose: () => { shut = true; },
-      body: () => { const a = h('textarea', { rows: 9, 'aria-label': 'Message', oninput: (e) => { text = e.target.value; } }); a.value = text; return [ui.segments(Object.keys(LANGS).map((l) => ({ id: l, name: LANGS[l] })), lang, (l) => { lang = l; text = o.texts[l]; p.paint(); }, 'Language'), a, ui.note('info', 'The PDF goes with it')]; },
+    const p = ui.panel({ title: o.title, sub: o.to.name, live: false, center: true, keep: own, back: () => { shut = false; if (failed) other(); }, onclose: () => { shut = true; },
+      body: () => { const a = h('textarea', { rows: 9, 'aria-label': 'Message', oninput: (e) => { text = e.target.value; } }); a.value = text; return [ui.segments(Object.keys(LANGS).map((l) => ({ id: l, name: LANGS[l] })), lang, (l) => { mine[lang] = text; lang = l; text = l in mine ? mine[l] : o.texts[l]; p.paint(); }, 'Language'), a, ui.note('info', 'The PDF goes with it')]; },
       foot: () => [ui.btn('Copy', { icon: 'copy', onclick: () => ui.copy(text) }), o.to.email ? ui.btn('Email', { icon: 'mail', disabled: !file(), onclick: () => go('Email') }) : null, ui.btn('WhatsApp', { icon: 'whatsapp', kind: 'primary', disabled: !file(), onclick: () => go('WhatsApp') })] });
-    made.then(() => p.el.querySelectorAll('.pfoot .fb').forEach((b) => { b.disabled = false; }), other);
+    made.then(() => p.el.querySelectorAll('.pfoot .fb').forEach((b) => { b.disabled = false; }), () => { failed = true; other(); });
   }
   const afterSend = (id, kept) => { const q = db.get('quotes', id), d = db.get('deals', q.dealId); ui.panel({ title: T('{n} is on its way', { n: q.no }), center: true, live: false, class: 'quo-sent', body: () => [h('ul', { class: 'checks' }, h('li', { class: 'ok' }, icon('check'), h('span', {}, 'Marked as sent')), h('li', { class: 'ok' }, icon('check'), h('span', {}, 'Deal moved to Quoted')), kept ? h('li', { class: 'wait' }, icon('download'), h('span', {}, ATTACH)) : null, d ? h('li', { class: 'ok' }, icon('bell'), raw(T('Reminder for {w}: {d}', { w: FC.empFirst(d.owner), d: FC.fDay(d.nextOn) }))) : null)], foot: (api) => [ui.btn('Done', { onclick: () => api.close() }), ui.btn('See what the customer sees', { icon: 'phone', kind: 'primary', onclick: () => { api.close(); customerPage(id); } })] }); };
 
@@ -412,7 +412,7 @@
     const stage = h('div', { class: 'quo-stage', data: { side } }, h('div', { class: 'quo-phone', style: FC.brandStyle() }, h('div', { class: 'quo-url' }, icon('lock'), h('span', { raw: link(q0).replace('https://', '') || (co().web || '') })), scr, foot), sideEl), seg = h('div', { class: 'quo-tabs' });
     const tabs = () => { stage.dataset.side = side; seg.replaceChildren(ui.segments([{ id: 'phone', name: 'Customer\'s phone' }, { id: 'side', name: result ? 'What Flow did' : 'Your side' }], side, (v) => { side = v; tabs(); })); };
     tabs(); paint(); paintSide();
-    api = ui.panel({ title: 'What the customer sees', sub: T('{c}, {n}', { c: c.name || '', n: q0.no }), wide: true, center: true, live: false, hold: true, class: 'quo-cus', body: () => [seg, stage] });
+    api = ui.panel({ title: 'What the customer sees', sub: T('{c}, {n}', { c: c.name || '', n: q0.no }), wide: true, center: true, live: false, hold: true, keep: false, strip: true, class: 'quo-cus', body: () => [seg, stage] });
     if (live) setTimeout(() => { if (!doc.body.contains(stage)) return; F.viewQuote(id); const n = opened(db.get('quotes', id)); note('eye', n > 1 ? T('Opened again, time number {n}', { n }) : T('Opened for the first time'), T('On a phone, {d}', { d: FC.fDay(today()) }), 'go'); }, 600);
     return api;
   }

@@ -299,3 +299,28 @@ body.fc :is(button, a, summary, label, [role=button], [tabindex="0"]):focus-visi
 
 /* ---------- on a phone it looks like an app, not like a browser: no scroll bars ---------- */
 @media (max-width: 900px), (pointer: coarse) { html { scrollbar-gutter: auto; } html:root, html:root * { scrollbar-width: none; } html:root::-webkit-scrollbar, html:root *::-webkit-scrollbar { display: none; width: 0; height: 0; } }
+
+/* ---------- a sheet is held by its top strip and pulled down ---------- */
+dialog.fpanel::backdrop { opacity: var(--dim, 1); animation: dim .24s ease-out; transition: opacity .3s; } dialog.fpanel.held::backdrop { transition: none; } dialog.fpanel.next::backdrop { animation: none; } @keyframes dim { from { opacity: 0; } } dialog.fpanel.out::backdrop { opacity: 0; animation: none; transition: opacity .2s; } dialog.fpanel.past::backdrop { transition: none; }
+dialog.fpanel.held { will-change: transform; -webkit-user-select: none; user-select: none; } dialog.fpanel .phd { touch-action: none; }
+@media (max-width: 760px) { .pin { position: relative; } .pin::before { content: ""; position: absolute; z-index: 1; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #c3cad6; pointer-events: none; } dialog.fpanel.held .pin::before { background: #8d97a8; } dialog.fpanel .phd { padding-top: 22px; cursor: grab; } dialog.fpanel.held .phd { cursor: grabbing; } }
+
+/* ---------- the buttons at the end of a sheet stand clear of the line at the bottom of the phone, like the bar of the page; above the keyboard they need no such room ---------- */
+body.fc { --foot: max(var(--low), env(safe-area-inset-bottom)); }
+@media (max-width: 760px) { body.fc dialog.fpanel .pfoot { padding-bottom: calc(12px + var(--foot)); } body.fc dialog.fpanel .pbody:has(+ .pfoot[hidden]) { padding-bottom: calc(16px + var(--foot)); } }
+/* one measure for every sheet on a phone: the title where it always is, the X on the edge of the text, the words going out softly above the buttons, labels in one line below each other */
+.ph-x { display: flex; align-items: center; } .ph-x[hidden] { display: none; }
+@media (max-width: 760px) {
+  dialog.fpanel .phd { padding-right: 6px; gap: 6px; } dialog.fpanel .ph-t { align-self: flex-start; } dialog.fpanel .phd .fb.only { width: 44px; height: 44px; margin-block: -9px; border-color: transparent; background: none; color: var(--muted); box-shadow: none; } dialog.fpanel .ph-x { margin-right: -8px; }
+  dialog.fpanel .pfoot { position: relative; border-top: 0; } dialog.fpanel .pfoot::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 16px; background: var(--sheet, #fff); -webkit-mask-image: linear-gradient(rgba(0, 0, 0, 0), #000); mask-image: linear-gradient(rgba(0, 0, 0, 0), #000); pointer-events: none; } .quo-view { --sheet: #f5f7fc; } dialog.quo-enq .pbody { background: #fff; }
+  dialog.fpanel .pbody > .dangerlink { justify-self: center; margin: 0; min-height: 44px; } dialog.fpanel .pfoot .fb:not(.only) { padding: 0 10px; } dialog.fpanel .pbody > div:empty { display: none; }
+  dialog.fpanel .pbody > .ptab { margin-inline: -18px; padding-inline: 18px; }
+  dialog.fpanel .kv { grid-template-columns: 118px minmax(0, 1fr); align-items: baseline; } dialog.fpanel .kv .flink { position: relative; min-height: 0; padding: 0; margin: 0; font-size: inherit; } dialog.fpanel .kv .flink::after { content: ""; position: absolute; inset: -11px -8px; }
+  dialog.fpanel .chain { gap: 4px; } dialog.fpanel .chain > .ic { display: none; } dialog.fpanel .chain > :is(span, button) { padding: 0 8px; font-size: 13px; } dialog.fpanel .chain > button { min-height: 40px; }
+  dialog.fpanel .com-two { grid-template-columns: minmax(0, 1fr); } .quo-ed .totals .g { display: none; } .mar-capbox.plain .fb { margin-right: -13px; } .sal-tell.bare:not(.read) .rowx > .fb.primary { flex: 1; height: 46px; }
+  dialog.fpanel .fnote .pill { white-space: normal; height: auto; min-height: 23px; line-height: 1.35; max-width: 100%; } dialog.fpanel .fnote .pill.idle { background: none; padding: 0; }
+  .pay-try { background: #fff; border-color: var(--line); color: var(--muted); } .pay-try button { border-color: var(--line-2); } .pay-try .ic { color: var(--icon); } dialog.fpanel .sal-alert.bad { background: var(--bad-bg); }
+}
+@media (min-width: 761px) and (pointer: coarse) { body.fc dialog.fpanel:not(.center) .pfoot { padding-bottom: calc(12px + var(--foot)); } body.fc dialog.fpanel:not(.center) .pbody:has(+ .pfoot[hidden]) { padding-bottom: calc(20px + var(--foot)); } }
+@media (max-height: 500px) and (pointer: coarse) { body.fc dialog.fpanel .pfoot { padding-bottom: calc(4px + var(--foot)); } }
+body.fc dialog.fpanel.keys .pfoot { padding-bottom: 10px; } body.fc dialog.fpanel.keys .pbody:has(+ .pfoot[hidden]) { padding-bottom: 16px; }
