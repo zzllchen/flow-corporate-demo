@@ -26,12 +26,12 @@
   function paper(kind, r, o) {
     const d = describe(kind, r, o), c = co();
     return h('div', { class: 'paper', style: FC.brandStyle() },
-      h('div', { class: 'pt' }, h('div', { class: 'pco' }, c.logo ? h('img', { src: c.logo, alt: '' }) : h('span', { class: 'plogo', raw: ui.initials(c.name) }), h('div', {}, h('b', { raw: c.name }), h('p', { raw: [c.reg, c.addr, [c.phone, c.email].filter(Boolean).join('  ·  '), c.sst ? `SST: ${c.sst}` : ''].filter(Boolean).join('\n') }))),
+      h('div', { class: 'pt' }, h('div', { class: 'pco' }, c.logo ? h('img', { src: c.logo, alt: '' }) : h('span', { class: 'plogo', raw: ui.initials(c.name) }), h('div', { style: { minWidth: 0, overflowWrap: 'anywhere' } }, h('b', { raw: c.name }), h('p', { raw: [c.reg, c.addr, [c.phone, c.email].filter(Boolean).join('  ·  '), c.sst ? `SST: ${c.sst}` : ''].filter(Boolean).join('\n') }))),
         h('div', { class: 'pk' }, h('h2', { raw: d.title }), h('span', {}, h('b', { raw: d.no })), d.meta.map(([k, v]) => h('span', { raw: `${k}: ${v}` })))),
       h('div', { class: 'pto' }, h('div', {}, h('h5', { raw: kind === 'order' ? 'Supplier' : 'To' }), h('p', { raw: d.to.filter(Boolean).join('\n') })), d.ship ? h('div', {}, h('h5', { raw: d.ship[0] }), h('p', { raw: d.ship[1] })) : null),
-      h('div', { class: 'tscroll' }, h('table', {}, h('thead', {}, h('tr', {}, d.head.map((x, i) => h('th', { class: i > 1 ? 'r' : '', raw: x })))), h('tbody', {}, d.lines.map((l) => h('tr', {}, l.map((x, i) => h('td', { class: i > 1 ? 'r' : '', raw: x }))))))),
+      h('div', { class: 'tscroll' }, h('table', { class: d.head[0] === 'No.' ? 'pnum' : '' }, h('thead', {}, h('tr', {}, d.head.map((x, i) => h('th', { class: i > 1 ? 'r' : '', raw: x })))), h('tbody', {}, d.lines.map((l) => h('tr', {}, l.map((x, i) => h('td', { class: i > 1 ? 'r' : '', raw: x }))))))),
       h('div', { class: 'ptot' }, d.sums.map(([k, v], i) => h('div', { class: /^(Total|Balance due|Total owed)$/.test(k) ? 'g' : '' }, h('span', { raw: k }), h('span', { class: 'tnum', raw: FC.rm(v) })))),
-      d.opts ? h('div', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', { raw: d.opts.title }), h('th', { class: 'r', raw: 'Qty' }), h('th', { class: 'r', raw: 'Amount (RM)' }))), h('tbody', {}, d.opts.rows.map((l) => h('tr', {}, l.map((x, i) => h('td', { class: i ? 'r' : '', raw: x }))))))) : null,
+      d.opts ? h('div', { class: 'tscroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { raw: d.opts.title }), h('th', { class: 'r', raw: 'Qty' }), h('th', { class: 'r', raw: 'Amount (RM)' }))), h('tbody', {}, d.opts.rows.map((l) => h('tr', {}, l.map((x, i) => h('td', { class: i ? 'r' : '', raw: x }))))))) : null,
       d.signs ? h('div', { class: 'papersign' }, r.signed && kind === 'quote' ? h('div', {}, r.signed.img && h('img', { src: r.signed.img, alt: 'Signature', style: { height: '44px', display: 'block', marginTop: '-48px' } }), h('span', { raw: `${r.signed.name}, ${day(r.signed.at)}` })) : h('div', { raw: d.signs[0] }), h('div', { raw: d.signs[1] })) : null,
       h('div', { class: 'pft', raw: d.foot }));
   }
@@ -75,8 +75,10 @@
 
   /* ---------- buttons ---------- */
   const fileName = (kind, r) => `${{ quote: 'Quotation', invoice: 'Invoice', order: 'Purchase order', statement: 'Statement' }[kind]} ${r.no || r.name}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
-  async function save(kind, r, o) { try { ui.download(fileName(kind, r), await pdf(kind, r, o)); ui.toast('PDF saved to your Downloads'); } catch (e) { console.error(e); ui.toast('The PDF could not be made. Check the connection and try again.', { tone: 'bad' }); } }
-  async function savePayslip(run, row) { try { ui.download(`Payslip ${run.month} ${FC.emp(row.id)}.pdf`, await payslipPdf(run, row)); ui.toast('PDF saved to your Downloads'); } catch (e) { console.error(e); ui.toast('The PDF could not be made. Check the connection and try again.', { tone: 'bad' }); } }
+  let making = false;      // the first PDF takes a moment (the PDF maker loads first): a second tap meanwhile must not save it twice
+  const once = async (fn) => { if (making) return; making = true; try { await fn(); } finally { making = false; } };
+  async function save(kind, r, o) { await once(async () => { try { ui.download(fileName(kind, r), await pdf(kind, r, o)); ui.toast('PDF saved to your Downloads'); } catch (e) { console.error(e); ui.toast('The PDF could not be made. Check the connection and try again.', { tone: 'bad' }); } }); }
+  async function savePayslip(run, row) { await once(async () => { try { ui.download(`Payslip ${run.month} ${FC.emp(row.id)}.pdf`, await payslipPdf(run, row)); ui.toast('PDF saved to your Downloads'); } catch (e) { console.error(e); ui.toast('The PDF could not be made. Check the connection and try again.', { tone: 'bad' }); } }); }
   function preview(kind, r, o) { ui.panel({ title: () => (r.no || (db.get('customers', r.cusId) || r).name), wide: true, live: false, body: () => paper(kind, r, o), foot: (api) => [ui.btn('Close', { onclick: () => api.close() }), ui.btn('Save as PDF', { icon: 'download', kind: 'primary', onclick: () => save(kind, r, o) })] }); }
 
   /* a message ready to send: shown first, changed freely, and it only leaves when the person presses send in their own WhatsApp or email.

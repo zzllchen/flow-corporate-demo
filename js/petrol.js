@@ -21,6 +21,8 @@
   };
   const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 
+  // re.exec for a match that must not follow a `bad` character. Not written as a lookbehind: iPhones before iOS 16.4 then fail to load the whole file
+  const execAfter = (re, s, bad) => { let m; while ((m = re.exec(s)) && m.index && bad.test(s[m.index - 1])) re.lastIndex = m.index + 1; return m; };
   /* A date the dot-matrix print and the reader have both mangled: "112CT2026" (11 OCT 2026), "11QCT20286", "240512026" (24 OCT 2026).
      The day is the two digits at the front; the month is the word that, once look-alike characters are treated as the same (0 O Q D,
      5 S, 1 I L T, 2 Z, 8 B, 6 G), is within one slip of a month name (the claim month wins a tie); the year is 20xx, or the claim year when
@@ -33,9 +35,9 @@
   const DAYCH = { O: '0', o: '0', Q: '0', D: '0', I: '1', l: '1', '|': '1', S: '5', B: '8', Z: '2', G: '6' };
   function fuzzyDates(text, opts) {
     const out = [], claim = opts && opts.month ? opts.month.split('-') : null;
-    const re = /(?<![0-9A-Za-z])([0-9OQDIlS|BZG]{1,2})[ 	]?([A-Za-z0-9@|!$)(]{2,4}?)[ 	]?(2[0O][0-9OQDIlS]{2,3})(?!\d)/g;
+    const re = /([0-9OQDIlS|BZG]{1,2})[ 	]?([A-Za-z0-9@|!$)(]{2,4}?)[ 	]?(2[0O][0-9OQDIlS]{2,3})(?!\d)/g;
     let m;
-    while ((m = re.exec(String(text)))) {
+    while ((m = execAfter(re, String(text), /[0-9A-Za-z]/))) {
       const day = +m[1].replace(/[OQDIlS|BZG]/g, (c) => DAYCH[c]);
       if (!(day >= 1 && day <= 31)) continue;
       // the month word: every month within one slip of the token (or the two-letter form with its first letter lost: "CT")
@@ -64,8 +66,8 @@
     // the day itself can be mangled into letters ("RA0CT2026" for 24OCT2026) while the month and the year are plain: then the claim month's name
     // and the exact claim year are anchors, and the one or two marks in front of them are the day
     if (claim) {
-      const name = MONTH_NAMES[+claim[1] - 1], anchor = new RegExp('(?<![0-9A-Za-z])([0-9A-Za-z|]{1,2})[ \\t]?(' + name.replace(/O/g, '[O0Q]') + ')[ \\t]?(' + claim[0] + ')(?!\\d)', 'gi');
-      while ((m = anchor.exec(String(text)))) {
+      const name = MONTH_NAMES[+claim[1] - 1], anchor = new RegExp('([0-9A-Za-z|]{1,2})[ \\t]?(' + name.replace(/O/g, '[O0Q]') + ')[ \\t]?(' + claim[0] + ')(?!\\d)', 'gi');
+      while ((m = execAfter(anchor, String(text), /[0-9A-Za-z]/))) {
         const day = +m[1].replace(/[A-Za-z|]/g, (c) => DAYLET[c] || '9');
         if (day >= 1 && day <= 31 && validDate(+claim[0], +claim[1], day) && !out.some((x) => x.at === m.index)) out.push({ at: m.index, d: iso(+claim[0], +claim[1], day), tier: 3 });
       }
@@ -83,15 +85,15 @@
     // dot-matrix print often loses the first letter of a month ("11CT2026" for 11OCT2026)
     const LOST = { CT: 'OCT', EC: 'DEC', OV: 'NOV', EB: 'FEB', UG: 'AUG', EP: 'SEP' };
     text = text.replace(/(\d{1,2})\s?(CT|EC|OV|EB|UG|EP)(?=\s?\d{4})/gi, (all, d, f) => d + LOST[f.toUpperCase()]);
-    const dmy = /(?<!\d)(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4}|\d{2})(?!\d)/g;
-    while ((m = dmy.exec(text))) {
+    const dmy = /(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4}|\d{2})(?!\d)/g;
+    while ((m = execAfter(dmy, text, /\d/))) {
       const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
       if (validDate(y, +m[2], +m[1])) out.push({ at: m.index, d: iso(y, +m[2], +m[1]), tier: 3 });
     }
-    const ymd = /(?<!\d)(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?!\d)/g;
-    while ((m = ymd.exec(text))) if (validDate(+m[1], +m[2], +m[3])) out.push({ at: m.index, d: iso(+m[1], +m[2], +m[3]), tier: 3 });
-    const named = /(?<!\d)(\d{1,2})\s*[-\/.\s]?\s*([A-Za-z]{3,9})\.?\s*[-\/,.\s]?\s*(\d{4})(?!\d)/g;   // 23APR2026, 19/Oct/2026, 5 Jun 2026
-    while ((m = named.exec(text))) {
+    const ymd = /(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?!\d)/g;
+    while ((m = execAfter(ymd, text, /\d/))) if (validDate(+m[1], +m[2], +m[3])) out.push({ at: m.index, d: iso(+m[1], +m[2], +m[3]), tier: 3 });
+    const named = /(\d{1,2})\s*[-\/.\s]?\s*([A-Za-z]{3,9})\.?\s*[-\/,.\s]?\s*(\d{4})(?!\d)/g;   // 23APR2026, 19/Oct/2026, 5 Jun 2026
+    while ((m = execAfter(named, text, /\d/))) {
       const w = m[2].toLowerCase();
       const mon = MONTHS[w.slice(0, 4) === 'sept' ? 'sept' : w.slice(0, 3)] || MONTHS[w.slice(1, 4)];     // 2nd form: "ooct" -> oct
       if (mon && validDate(+m[3], mon, +m[1])) out.push({ at: m.index, d: iso(+m[3], mon, +m[1]), tier: 3 });
@@ -102,7 +104,7 @@
   }
 
   // 12.34 but not litres ("20.12L"), which sit on the same line as the price. OCR often puts a space round the point ("RM116 .68")
-  const MONEY = /(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\s?[.,]\s?)(\d{2})(?!\d)(?!\s*(?:l|ltr|litres?|liters?)\b)/gi;
+  const MONEY = /(\d{1,3}(?:,\d{3})+|\d+)(?:\s?[.,]\s?)(\d{2})(?!\d)(?!\s*(?:l|ltr|litres?|liters?)\b)/gi;
   // "RMS8 . 37", "RMG1. 40", "KM49 91", "-RM74 93": after RM, letters that are really digits (S 5, G 6, O 0, I 1, B 8, Z 2) and a point
   // the print lost are put right, so "RM74.93" can be read
   const LIKE = { O: '0', o: '0', S: '5', s: '5', I: '1', l: '1', '|': '1', B: '8', G: '6', Z: '2' };
@@ -113,7 +115,7 @@
     const out = [];
     let m;
     MONEY.lastIndex = 0;
-    while ((m = MONEY.exec(s))) out.push(parseFloat(m[1].replace(/,/g, '') + '.' + m[2]));
+    while ((m = execAfter(MONEY, s, /[\d.,]/))) out.push(parseFloat(m[1].replace(/,/g, '') + '.' + m[2]));
     return out;
   };
 
@@ -252,12 +254,12 @@
   const dg = (t) => String(t).replace(/[OoQDGgSsZzBIl|A]/g, (c) => DGT[c]);
   const r2 = (x) => Math.round(x * 100) / 100;
   // one "29.332L@RM4.420/L" line -> litres and price   (litres: three decimals, then L; price: RM, a digit, two or three decimals)
-  const LITRE_LINE = /(?<![\d.])(\d{1,3})\s?[.,]\s?([0-9OGSZBIl]{3})[0-9]?\s*[LlIi1!|]?\s*[@&A-Za-z]{0,3}\s*[RK]M\s?([0-9OGSZBIlA])\s?[.,]?\s?([0-9OGSZBIl]{2})/g;
+  const LITRE_LINE = /(\d{1,3})\s?[.,]\s?([0-9OGSZBIl]{3})[0-9]?\s*[LlIi1!|]?\s*[@&A-Za-z]{0,3}\s*[RK]M\s?([0-9OGSZBIlA])\s?[.,]?\s?([0-9OGSZBIl]{2})/g;
   function fuelFacts(text) {
     const t = String(text), lit = [], pump = [], sub = [];
     let m;
     LITRE_LINE.lastIndex = 0;
-    while ((m = LITRE_LINE.exec(t))) {
+    while ((m = execAfter(LITRE_LINE, t, /[\d.]/))) {
       const litres = parseFloat(dg(m[1]) + '.' + dg(m[2])), price = parseFloat(dg(m[3]) + '.' + dg(m[4]));
       if (!(litres >= 1 && litres <= 200) || !(price >= 1 && price <= 7)) continue;
       lit.push(litres);
@@ -310,7 +312,7 @@
   const SYMCODE = { 'US$': 'USD', '$': 'USD', 'S$': 'SGD', 'A$': 'AUD', 'C$': 'CAD', 'HK$': 'HKD', 'NZ$': 'NZD',
     '€': 'EUR', '£': 'GBP', '¥': 'JPY', '฿': 'THB', '₹': 'INR', '₩': 'KRW', '₱': 'PHP' };
   const ISO = 'USD|SGD|EUR|GBP|AUD|CAD|HKD|NZD|JPY|CNY|RMB|THB|IDR|INR|KRW|PHP';
-  const SYM = '(?<![A-Za-z])(?:US\\$|HK\\$|NZ\\$|S\\$|A\\$|C\\$|\\$)|[€£¥฿₹₩₱]';
+  const SYM = '(?:US\\$|HK\\$|NZ\\$|S\\$|A\\$|C\\$|\\$)|[€£¥฿₹₩₱]';
   const FAMT = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\s?\\.\\s?\\d{2}(?!\\d)';
   // symbol or code before the figure ($11.00, USD 11.00 [USD]), or the code after it (11.00 USD)
   const fxRe = () => new RegExp('(?:(' + SYM + ')|\\b(' + ISO + ')\\b)\\s?(' + FAMT + ')(?:\\s?\\b(' + ISO + ')\\b)?|(' + FAMT + ')\\s?\\b(' + ISO + ')\\b', 'gi');
@@ -324,6 +326,8 @@
     let m;
     text = String(text);
     while ((m = re.exec(text))) {
+      // a $ sign glued to a word is not money ("abc$5.00"): look again one character on
+      if (m[1] && m[1].endsWith('$') && m.index && /[A-Za-z]/.test(text[m.index - 1])) { re.lastIndex = m.index + 1; continue; }
       const code = m[4] || m[2] || m[6] || (m[1] ? SYMCODE[m[1].toUpperCase()] : '');
       const raw = m[3] || m[5];
       if (!code || !raw) continue;
@@ -662,9 +666,9 @@
   // the dates in a piece of text, in reading order; a two-digit year after a month name ("19-Oct-26") is added to what dates() finds
   function mcDates(str) {
     const list = datesDetailed(str).map((x) => ({ at: x.at, d: x.d }));
-    const re = /(?<![0-9A-Za-z])(\d{1,2})[-\/.\s]?([A-Za-z]{3,9})\.?[-\/,.\s]?(\d{2})(?!\d)/g;
+    const re = /(\d{1,2})[-\/.\s]?([A-Za-z]{3,9})\.?[-\/,.\s]?(\d{2})(?!\d)/g;
     let m;
-    while ((m = re.exec(str))) {
+    while ((m = execAfter(re, str, /[0-9A-Za-z]/))) {
       const w = m[2].toLowerCase(), mon = MONTHS[w.slice(0, 4) === 'sept' ? 'sept' : w.slice(0, 3)];
       const y = 2000 + +m[3];
       if (mon && validDate(y, mon, +m[1]) && !list.some((x) => Math.abs(x.at - m.index) < 4)) list.push({ at: m.index, d: iso(y, mon, +m[1]) });

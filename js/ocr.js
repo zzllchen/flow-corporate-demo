@@ -182,7 +182,9 @@
     const f = findPaper(c); if (!f) return null;
     const kx = bmp.width / f.W, ky = bmp.height / f.H;
     const sx = f.box.x * kx, sy = f.box.y * ky, sw = f.box.w * kx, sh = f.box.h * ky;
-    const up = Math.min(maxUp || 2.5, (maxSide || 2800) / Math.max(sw, sh));
+    const rad = (-f.tilt * Math.PI) / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad));
+    // iPhones draw nothing on a canvas over 16.7 million dots, so the cut-out (after turning it upright) stays under that
+    const up = Math.min(maxUp || 2.5, (maxSide || 2800) / Math.max(sw, sh), Math.sqrt(16e6 / ((sw * cs + sh * sn) * (sw * sn + sh * cs))));
     let r = newCanvas(sw * up, sh * up);
     const ctx = r.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, r.width, r.height);
@@ -190,7 +192,6 @@
     ctx.drawImage(f.maskCanvas, f.box.x, f.box.y, f.box.w, f.box.h, 0, 0, r.width, r.height);
     ctx.globalCompositeOperation = 'source-over';
     if (f.tilt) {
-      const rad = (-f.tilt * Math.PI) / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad));
       const t = newCanvas(r.width * cs + r.height * sn, r.width * sn + r.height * cs), tctx = t.getContext('2d', { willReadFrequently: true });
       tctx.fillStyle = '#fff'; tctx.fillRect(0, 0, t.width, t.height);
       tctx.translate(t.width / 2, t.height / 2); tctx.rotate(rad); tctx.drawImage(r, -r.width / 2, -r.height / 2);

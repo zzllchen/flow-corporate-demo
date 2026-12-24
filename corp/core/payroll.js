@@ -82,6 +82,27 @@
     const days = FC.sum(parts, (p) => p.days), one = parts.length === 1;
     return { parts, days, of: N, last: parts.length ? parts[parts.length - 1].salary : end, avg: one ? parts[0].salary : days ? FC.sum(parts, (p) => p.salary * p.days) / days : end, basic: one ? r2(parts[0].salary * (days === N ? 1 : days / N)) : r2(FC.sum(parts, (p) => r2((p.salary * p.days) / N))) };
   }
+  /* unpaid leave by the calendar (s.18A: a month's pay is shared over all its days, rest days too). The records count working days (work = FC.x.payUnpaid); a leave also takes the rest days between its first and its last
+     working day (days), inside this month and inside the job. A single day stays one day, half a day a half. No working day left in the month = all of its days (whole): no pay */
+  function unpaidOf(e, month) {
+    const X = FC.x, o = { work: 0, days: 0, whole: false }; if (!X || !FC.db.ready()) return o; o.work = X.payUnpaid(month)[e.id] || 0;
+    const s = span(e, month), on = (d) => X.workdays(d, d) > 0, gone = new Set(); let half = 0, all = 0, left = 0;
+    FC.db.where('leaves', (l) => l.empId === e.id && l.type === 'unpaid' && l.status === 'Approved' && l.from <= s.b && l.to >= s.a).forEach((l) => {
+      if (l.half) { half += X.leaveDays('unpaid', l.from, l.to, l.half); return; }
+      let a = l.from, b = l.to; while (a < b && !on(a)) a = FC.addDays(a, 1); while (b > a && !on(b)) b = FC.addDays(b, -1); if (!on(a)) return;
+      for (let d = a < s.from ? s.from : a; d <= b && d <= s.to; d = FC.addDays(d, 1)) gone.add(d);
+    });
+    for (let d = s.from; d <= s.to; d = FC.addDays(d, 1)) if (on(d)) { all++; if (!gone.has(d)) left++; }
+    o.whole = all > 0 && !left; o.days = o.whole ? FC.diff(s.from, s.to) + 1 : r2(gone.size + half); return o;
+  }
+  /* the n working days of the month before that are taken off now (FC.x.payMissed), as they would have been then: { days: by the calendar, sum: at that month's pay and days, allow and travel: what that month paid of them, when nobody worked in it }.
+     A run kept before the calendar rule has no awayD: what it took off is settled, only the n days are left */
+  function lateOf(e, month, n) {
+    const pm = FC.monthOf(FC.addMonths(month + '-01', -1)), run = FC.db.find('payruns', (r) => r.month === pm && r.status === 'Paid'), row = run && run.rows.find((r) => r.id === e.id), u = row ? unpaidOf(e, pm) : null, W = wages(e, pm);
+    const work = row ? r2(row.unpaidD - (((run.inputs || {}).late || {})[e.id] || 0)) : 0, took = row ? r2(row.unpaid - (row.lateSum || 0)) : 0, away = row && row.awayD != null ? r2(row.awayD - (row.lateD || 0)) : 0;      // that month's own days, without those it took for the month before it
+    const same = !!u && r2(u.work - work) === n && !(work > 0 && row.awayD == null), days = same ? Math.max(n, r2(u.days - away)) : n, whole = same && u.whole, left = row ? r2(row.basic - took) : W.basic;
+    return { days, sum: whole ? left : r2(Math.min(left, (days * W.avg) / W.of)), allow: whole ? r2(row.allow + (row.lateAllow || 0)) : 0, travel: whole ? row.travel || 0 : 0 };
+  }
   /* how much of the fixed allowance is for travel: employee.travel is true (all of it) or an amount. It does not count for EPF (KWSP FAQ), SOCSO and LINDUNG (PERKESO FAQ 33), EIS (same wages) and the HRD levy (Act 612 s.2).
      The tax rules we have say nothing about it, so PCB counts it in full */
   const travelOf = (e) => (e.travel === true ? e.allow || 0 : Math.max(0, Math.min(+e.travel || 0, e.allow || 0)));
@@ -91,16 +112,16 @@
     const R = RULES, H = R.dayHours, day = e.salary / R.monthDays, long = (h, k) => Math.max(0, h - H) * (day / H) * k;
     return r2(FC.sum((rest || []).filter((h) => h > 0), (h) => day * (h <= H / 2 ? R.rest.half : R.rest.full) + long(h, R.rest.ot)) + FC.sum((holiday || []).filter((h) => h > 0), (h) => day * R.holiday.day + long(h, R.holiday.ot)));
   }
-  /* o: { ot: hours on normal days, rest: [hours], holiday: [hours], unpaid: days, bonus: the yearly kind, comm: commission paid once, deduct, refund }. The row's bonus holds bonus + comm, its ot holds all extra work (days = rest days and holidays),
-     its allow holds the travel part too. Only when there is any: rest + restPay, holiday + holPay, travel, parts (the month paid in parts) */
+  /* o: { ot: hours on normal days, rest: [hours], holiday: [hours], unpaid: working days, away: the same by the calendar (left out = the same number), whole: away the whole month (no allowance either), late: lateOf(), beside away, bonus: the yearly kind, comm: commission paid once, deduct, refund }. The row's bonus holds bonus + comm, its ot holds all extra work (days = rest days and holidays),
+     its allow holds the travel part too. Only when there is any: rest + restPay, holiday + holPay, travel, parts (the month paid in parts), awayD (the days of unpaid leave in the sum, by the calendar), lateD and lateSum (of those, from the month before), lateAllow (allowance of that month taken back) */
   function person(e, month, o) {
     const p = o || {}, who = kind(e, month), { age, foreign } = who, part = share(e, month), comm = r2(p.comm || 0), W = wages(e, month), at = { salary: W.last }, rest = (p.rest || []).filter((h) => h > 0), holiday = (p.holiday || []).filter((h) => h > 0), restPay = dayWork(at, rest), holPay = dayWork(at, null, holiday), days = r2(restPay + holPay);
-    const basic = W.basic, allow = r2((e.allow || 0) * part), travel = r2(travelOf(e) * part);
-    const ot = r2((p.ot || 0) * (W.last / RULES.monthDays / RULES.dayHours) * RULES.ot + days), unpaid = r2(Math.min(basic, ((p.unpaid || 0) * W.avg) / W.of)), bonus = r2((p.bonus || 0) + comm), gross = r2(basic + allow + ot + bonus - unpaid);      // overtime divides by 26, unpaid leave by the days of the month
+    const basic = W.basic, L = p.late, less = (v, k) => r2(Math.max(0, v - (L ? L[k] : 0))), allow0 = p.whole ? 0 : r2((e.allow || 0) * part), allow = less(allow0, 'allow'), travel = p.whole ? 0 : Math.min(allow, less(r2(travelOf(e) * part), 'travel')), off = p.away == null ? p.unpaid || 0 : p.away;
+    const ot = r2((p.ot || 0) * (W.last / RULES.monthDays / RULES.dayHours) * RULES.ot + days), own = p.whole ? basic : r2(Math.min(basic, (off * W.avg) / W.of)), unpaid = L ? r2(Math.min(basic, own + L.sum)) : own, bonus = r2((p.bonus || 0) + comm), gross = r2(basic + allow + ot + bonus - unpaid);      // overtime divides by 26, unpaid leave by the days of the month
     const fixed = r2(basic + allow - travel - unpaid), E = epf(r2(fixed + bonus), Object.assign({ before: r2(fixed + comm) }, who)), E0 = bonus ? epf(fixed, who) : E, S = socso(r2(gross - travel - bonus + comm), { age, foreign, month, skOut: e.skOut });      // EPF leaves overtime out; SOCSO and EIS take it in (and commission) but leave a yearly bonus out
-    const X = pcb({ year: +month.slice(0, 4), m: +month.slice(5), pay: r2(gross - bonus), epf: E0.emp, extra: bonus, epfExtra: E.emp - E0.emp, kids: e.kids, cat: taxCat(e), ytd: p.ytd, resident: e.resident });
-    const deduct = r2(p.deduct || 0), refund = r2(p.refund || 0), ded = r2(E.emp + S.emp + S.skbbk + S.eis + X.pcb + deduct), hrd = p.hrd === false || e.citizen !== 'MY' ? 0 : r2((fixed * RULES.hrdRate) / 100);
-    return Object.assign({ id: e.id, salary: W.last, basic, allow, otH: p.ot || 0, ot, days, bonus, comm, unpaidD: p.unpaid || 0, unpaid, gross, epf: E.emp, socso: S.emp, skbbk: S.skbbk, eis: S.eis, pcb: X.pcb, deduct, refund, net: r2(gross - ded + refund), eEpf: E.er, eSocso: S.er, eEis: S.eisEr, hrd, cost: r2(gross + E.er + S.er + S.eisEr + hrd) }, rest.length ? { rest, restPay } : null, holiday.length ? { holiday, holPay } : null, travel ? { travel } : null, W.parts.length > 1 || (W.days && W.days < W.of) ? { parts: W.parts } : null);
+    const X = pcb({ year: +month.slice(0, 4), m: +month.slice(5), pay: r2(gross - bonus), epf: E0.emp, extra: bonus, epfExtra: E.emp - E0.emp, kids: e.kids, cat: taxCat(e), ytd: p.ytd, resident: e.resident }), tax = gross > 0 ? X.pcb : 0;
+    const deduct = r2(p.deduct || 0), refund = r2(p.refund || 0), ded = r2(E.emp + S.emp + S.skbbk + S.eis + tax + deduct), hrd = p.hrd === false || e.citizen !== 'MY' ? 0 : r2((fixed * RULES.hrdRate) / 100);
+    return Object.assign({ id: e.id, salary: W.last, basic, allow, otH: p.ot || 0, ot, days, bonus, comm, unpaidD: p.unpaid || 0, unpaid, gross, epf: E.emp, socso: S.emp, skbbk: S.skbbk, eis: S.eis, pcb: tax, deduct, refund, net: r2(gross - ded + refund), eEpf: E.er, eSocso: S.er, eEis: S.eisEr, hrd, cost: r2(gross + E.er + S.er + S.eisEr + hrd) }, rest.length ? { rest, restPay } : null, holiday.length ? { holiday, holPay } : null, travel ? { travel } : null, p.away != null ? { awayD: r2(off + (L ? L.days : 0)) } : null, L ? { lateD: L.days, lateSum: r2(unpaid - own) } : null, allow0 > allow ? { lateAllow: r2(allow0 - allow) } : null, W.parts.length > 1 || (W.days && W.days < W.of) ? { parts: W.parts } : null);
   }
   const totals = (rows) => { const s = (k) => r2(FC.sum(rows, (r) => r[k] || 0)); const t = {}; ['basic', 'allow', 'travel', 'ot', 'days', 'bonus', 'comm', 'unpaid', 'gross', 'epf', 'socso', 'skbbk', 'eis', 'pcb', 'deduct', 'refund', 'net', 'eEpf', 'eSocso', 'eEis', 'hrd', 'cost'].forEach((k) => { t[k] = s(k); }); t.statutory = r2(t.epf + t.eEpf + t.socso + t.eSocso + t.skbbk + t.eis + t.eEis + t.pcb + t.hrd); return t; };
 
@@ -114,10 +135,11 @@
     }
     return y;
   }
-  /* a whole run. o: { ot: { id: hours }, unpaid: { id: days }, bonus, comm, deduct, refund, rest: { id: [hours] }, holiday: { id: [hours] }, runs: earlier runs when they are not in the records yet } */
+  /* a whole run. o: { ot: { id: hours }, unpaid: { id: working days }, late: { id: of those, from the month before }, bonus, comm, deduct, refund, rest: { id: [hours] }, holiday: { id: [hours] }, runs: earlier runs when they are not in the records yet } */
   function build(month, emps, o) {
     const p = o || {}, at = (k, id) => (p[k] && p[k][id]) || 0, hrd = p.hrd != null ? p.hrd : emps.filter((e) => e.citizen === 'MY' && e.status !== 'Left').length >= RULES.hrdFrom;      // the HRD levy starts at 10 Malaysian staff
-    const rows = emps.filter((e) => e.status !== 'Left' || (e.left || '') >= month + '-01').map((e) => person(e, month, { ot: at('ot', e.id), unpaid: at('unpaid', e.id), bonus: at('bonus', e.id), comm: at('comm', e.id), rest: at('rest', e.id) || null, holiday: at('holiday', e.id) || null, deduct: at('deduct', e.id), refund: at('refund', e.id), hrd, ytd: ytd(e, month, p.runs) }));
+    const cal = (e) => { const n = at('unpaid', e.id), u = n ? unpaidOf(e, month) : null, late = at('late', e.id); return u && n >= u.work ? { away: r2(u.days + (n - u.work - late)), whole: u.whole, late: late ? lateOf(e, month, late) : null } : null; };
+    const rows = emps.filter((e) => e.status !== 'Left' || (e.left || '') >= month + '-01').map((e) => person(e, month, Object.assign({ ot: at('ot', e.id), unpaid: at('unpaid', e.id), bonus: at('bonus', e.id), comm: at('comm', e.id), rest: at('rest', e.id) || null, holiday: at('holiday', e.id) || null, deduct: at('deduct', e.id), refund: at('refund', e.id), hrd, ytd: ytd(e, month, p.runs) }, cal(e))));
     return { rows, sum: totals(rows) };
   }
 
@@ -139,7 +161,7 @@
       if ((r.holPay || 0) !== (p.holPay || 0)) why.push(T('Public holiday work {a} → {b}', { a: FC.rm(p.holPay || 0), b: FC.rm(r.holPay || 0) }));
       const cr = r.comm || 0, cp = p.comm || 0, br = r2(r.bonus - cr), bp = r2(p.bonus - cp), said = commWhy(r); if (cr !== cp) why.push(T('Commission {a} → {b}', { a: FC.rm(cp), b: FC.rm(cr) }) + (said ? ` (${said})` : ''));
       if (br !== bp) why.push(br ? T('Bonus {a} → {b}', { a: FC.rm(bp), b: FC.rm(br) }) + (note.bonus ? ` (${note.bonus})` : '') : T('No bonus this month'));
-      if (r.unpaidD !== p.unpaidD) why.push(r.unpaidD ? T('{n} days unpaid leave', { n: r.unpaidD }) + (note.late ? ' ' + T('({n} from the month before)', { n: note.late }) : '') : T('No unpaid leave this month'));
+      const ud = (x) => x.awayD || x.unpaidD; if (ud(r) !== ud(p)) why.push(r.unpaidD ? T('{n} days unpaid leave', { n: ud(r) }) + (note.late ? ' ' + T('({n} from the month before)', { n: r.lateD || note.late }) : '') : T('No unpaid leave this month'));
       if (r.refund !== p.refund) why.push(r.refund ? T('Claims paid with salary {a}', { a: FC.rm(r.refund) }) : T('No claims this month'));
       if (r.deduct !== p.deduct) why.push(T('Other deductions {a} → {b}', { a: FC.rm(p.deduct), b: FC.rm(r.deduct) }) + (note.deduct ? ` (${note.deduct})` : ''));
       if (!why.length && r.skbbk !== p.skbbk) why.push(T('LINDUNG 24 Jam {a} → {b}', { a: FC.rm(p.skbbk), b: FC.rm(r.skbbk) }));
@@ -147,24 +169,29 @@
       if (r.pcb !== p.pcb && (!why.length || Math.abs(r.pcb - p.pcb) >= 20)) why.push(T('Tax (PCB) {a} → {b}', { a: FC.rm(p.pcb), b: FC.rm(r.pcb) }));
       out.push({ id: r.id, diff: d, tone: why.length && !odd ? (Math.abs(d) > Math.max(400, p.net * 0.15) ? 'wait' : 'ok') : 'bad', why: why.length ? why : [T('No reason found: check before paying')] });
     });
-    (prev || []).forEach((p) => { if (!rows.some((r) => r.id === p.id)) out.push({ id: p.id, diff: -p.net, tone: 'go', why: [T('Left the company')] }); });
+    (prev || []).forEach((p) => { if (rows.some((r) => r.id === p.id)) return; const e = FC.db.get('employees', p.id), gone = !e || e.status === 'Left' || (e.lastDay && e.lastDay < month + '-01'); out.push(Object.assign({ id: p.id, diff: -p.net, tone: gone ? 'go' : 'bad', why: [gone ? T('Left the company') : T('Still works here, but is not in this payroll')] }, gone ? null : { out: true })); });
     const rank = { bad: 0, wait: 1, go: 2, ok: 3 }; return out.sort((a, b) => rank[a.tone] - rank[b.tone] || Math.abs(b.diff) - Math.abs(a.diff));
   }
+  // the monthly minimum wage is for a full month's work: part-time staff go by the hour, an intern may be a student. Below it they are worth a look, they do not stop the run
+  const partPay = (e) => ['Part-time', 'Intern'].includes((e || {}).type);
   /* red stops the run, amber is worth a look */
   function checks(rows, month) {
     const T = FC.T, db = FC.db, out = [], end = FC.monthEnd(month + '-01'), seen = {}, pm = FC.monthOf(FC.addMonths(month + '-01', -1)), last = db.find('payruns', (x) => x.month === pm && x.status === 'Paid'), missed = FC.x && FC.x.payMissed ? FC.x.payMissed(month) : {};
     rows.forEach((r) => {
       const e = db.get('employees', r.id); if (!e) return; const add = (tone, text, fix) => out.push({ tone, id: r.id, text, fix });
       if (!e.bank) add('bad', T('{who}: no bank account', { who: e.name }), 'bank'); else if (seen[e.bank]) add('bad', T('{who}: same bank account as {x}', { who: e.name, x: seen[e.bank] }), 'bank'); else seen[e.bank] = e.name;
-      if (r.basic && e.salary < FC.rates.minWage) add('bad', T('{who}: below the minimum wage of {a}', { who: e.name, a: FC.rm0(FC.rates.minWage) }));
+      if (r.basic && e.salary < FC.rates.minWage) add(partPay(e) ? 'wait' : 'bad', T('{who}: below the minimum wage of {a}', { who: e.name, a: FC.rm0(FC.rates.minWage) }));
       if (e.permit && e.permit < end) add('bad', T('{who}: work permit ends {d}', { who: e.name, d: FC.fDate(e.permit) })); else if (e.permit && e.permit < FC.addDays(end, 45)) add('wait', T('{who}: work permit ends {d}', { who: e.name, d: FC.fDate(e.permit) }));
       if (r.otH > 104) add('bad', T('{who}: {n} overtime hours, above the 104-hour monthly limit', { who: e.name, n: r.otH })); else if (r.otH > 40) add('wait', T('{who}: {n} overtime hours this month', { who: e.name, n: r.otH }));
       if (!e.tax) add('wait', T('{who}: no tax number yet', { who: e.name }), 'tax'); if (!e.epf) add('wait', T('{who}: no EPF number yet', { who: e.name }), 'epf'); if (r.net < 0) add('bad', T('{who}: deductions are more than pay', { who: e.name })); else if (r.epf + r.socso + r.skbbk + r.eis + r.pcb + r.deduct > r.gross / 2) add('wait', T('{who}: more than half of the pay is taken off', { who: e.name }));
       const p = last && last.rows.find((x) => x.id === r.id), note = r.why || {}, end1 = share(e, month) < 1 && (e.lastDay || e.left), fp = end1 && end1.slice(0, 7) === month && FC.x && FC.x.finalPay ? FC.x.finalPay(e, end1) : null;
       if (p && r.basic !== p.basic && e.joined <= pm + '-01' && share(e, month) === 1 && !raiseOf(e, month)) add('bad', T('{who}: salary went from {a} to {b} with no record of who agreed', { who: e.name, a: FC.rm0(p.salary || p.basic), b: FC.rm0(r.salary || r.basic) }), 'raise');
-      if (missed[r.id] && !note.late) add('wait', T('{who}: {n} days of unpaid leave in {m} were never taken off', { who: e.name, n: missed[r.id], m: FC.fMonth(pm + '-01') }), 'late');
+      if (missed[r.id] && !note.late) add('wait', T('{who}: {n} days of unpaid leave in {m} were never taken off', { who: e.name, n: lateOf(e, month, missed[r.id]).days, m: FC.fMonth(pm + '-01') }), 'late');
+      if (note.late && r.lateSum != null) { const L = lateOf(e, month, note.late), gap = r2(L.sum + L.allow - r.lateSum - (r.lateAllow || 0)); if (gap > 0.005) add('wait', T('{who}: {a} of unpaid leave in {m} is still to be taken off', { who: e.name, a: FC.rm(gap), m: FC.fMonth(pm + '-01') })); }
       if (fp && fp.leave > 0 && !note.leave) add('wait', T('{who}: last day {d}. {n} days of unused leave are worth {a}', { who: e.name, d: FC.fShort(end1), n: fp.unused, a: FC.rm(fp.leave) }), 'leaver');
     });
+    // somebody who works here and is not in the run: a salary of 0 or less, or added since. A director or an intern may have no pay at all
+    db.where('employees', (e) => (e.status !== 'Left' || (e.left || '') >= month + '-01') && e.joined <= end && !(e.lastDay && e.lastDay < month + '-01') && !rows.some((r) => r.id === e.id)).forEach((e) => { const s = +e.salary || 0; if (s || !(e.role === 'owner' || e.type === 'Intern')) out.push({ tone: 'bad', id: e.id, text: s > 0 ? T('{who}: not in this payroll', { who: e.name }) : T('{who}: not in this payroll, the salary on the record is {a}', { who: e.name, a: FC.rm0(s) }), fix: 'back' }); });
     db.where('leaves', (l) => l.status === 'Waiting' && l.type === 'unpaid' && l.from <= end).forEach((l) => out.push({ tone: 'wait', id: l.empId, text: T('{who}: unpaid leave still waiting for approval', { who: FC.emp(l.empId) }) }));
     const rank = { bad: 0, wait: 1 }; return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
   }
@@ -181,15 +208,15 @@
       r.holPay ? { k: 'Public holiday work', v: r.holPay, t: T('Days worked: {n}, hours: {h}. Each day = two more days\' pay, also for a short shift. Hours after {l} = 3 times the hourly pay. One day = basic pay ÷ 26 = {a}.', worked(r.holiday)), src: 'Employment Act s.60D' } : null,
       comm ? { k: 'Commission', v: comm, base: true, t: T('EPF, SOCSO and EIS are taken from it.') + ' ' + once } : null,
       r.bonus - comm > 0.004 ? { k: 'Bonus', v: r2(r.bonus - comm), base: true, t: T('EPF is taken from it, SOCSO and EIS are not.') + ' ' + once } : null,
-      r.unpaid ? { k: 'Unpaid leave', v: -r.unpaid, t: T('{n} days × basic pay ÷ the {d} days of the month.', { n: r.unpaidD, d: D }) } : null,
-      { k: 'EPF', v: -r.epf, t: foreign ? T('2% of {b}, rounded up. Foreign workers, since October 2025.', { b: FC.rm(base) }) : E.kind === 'over60' ? T('Aged 60 or above: the company pays 4%, the employee pays nothing.') : E.kind === 'pr60' ? T('5.5% of the wage band up to {b}. The company adds {c} ({r}%). Overtime is not counted.', { b: FC.rm(E.top), c: FC.rm(r.eEpf), r: E.erRate }) : T('11% of the wage band up to {b}. The company adds {c} ({r}%). Overtime is not counted.', { b: FC.rm(E.top), c: FC.rm(r.eEpf), r: E.erRate }), src: 'KWSP Third Schedule, Oct 2025' },
-      { k: 'SOCSO', v: -r.socso, t: T('Wage band {b}. The company adds {c}.', { b: row, c: FC.rm(r.eSocso) }), src: 'PERKESO Act 4 table' },
+      r.unpaid ? { k: 'Unpaid leave', v: -r.unpaid, t: [r.lateSum == null || r.awayD > r.lateD ? T('{n} days × basic pay ÷ the {d} days of the month.', { n: r2((r.awayD || r.unpaidD) - (r.lateSum == null ? 0 : r.lateD)), d: D }) : '', r.lateSum ? T('{n} days from the month before: {a}.', { n: r.lateD, a: FC.rm(r.lateSum) }) : '', r.lateAllow ? T('The allowance of that month is taken back too: {a}.', { a: FC.rm(r.lateAllow) }) : '', r.awayD > r.unpaidD ? T('Rest days and holidays inside the leave count too.') : ''].filter(Boolean).join(' '), src: 'Employment Act s.18A' } : null,
+      !r.epf && !r.eEpf ? null : { k: 'EPF', v: -r.epf, t: foreign ? T('2% of {b}, rounded up. Foreign workers, since October 2025.', { b: FC.rm(base) }) : E.kind === 'over60' ? T('Aged 60 or above: the company pays 4%, the employee pays nothing.') : E.kind === 'pr60' ? T('5.5% of the wage band up to {b}. The company adds {c} ({r}%). Overtime is not counted.', { b: FC.rm(E.top), c: FC.rm(r.eEpf), r: E.erRate }) : T('11% of the wage band up to {b}. The company adds {c} ({r}%). Overtime is not counted.', { b: FC.rm(E.top), c: FC.rm(r.eEpf), r: E.erRate }), src: 'KWSP Third Schedule, Oct 2025' },
+      !r.socso && !r.eSocso ? null : { k: 'SOCSO', v: -r.socso, t: T('Wage band {b}. The company adds {c}.', { b: row, c: FC.rm(r.eSocso) }), src: 'PERKESO Act 4 table' },
       r.skbbk ? { k: 'LINDUNG 24 Jam', v: -r.skbbk, t: T('Accident cover outside work, since June 2026. Paid by the employee, same wage band.'), src: 'PERKESO SKBBK table' } : null,
       r.eis ? { k: 'EIS', v: -r.eis, t: T('Job loss insurance. The company pays the same amount.'), src: 'PERKESO Act 800 table' } : null,
       { k: 'PCB (tax)', v: -r.pcb, t: X.flat ? T('Flat 30%: not a tax resident yet.') : T('Estimated taxable income this year {p}. Tax for the year {t}, less {x} already paid, shared over {n} months.', { p: FC.rm0(Math.max(0, X.P)), t: FC.rm(Math.max(0, X.tax)), x: FC.rm(y.pcb), n: X.left }) + (r.bonus && r.pcb - X.pcb > 0.004 ? ' ' + T('{a} of it is the tax on the bonus or commission.', { a: FC.rm(r2(r.pcb - X.pcb)) }) : '') + (y.guessed ? ' ' + T('Earlier months not kept in Flow are taken as the same pay.') : ''), src: `LHDN PCB ${month.slice(0, 4)}` },
       r.refund ? { k: 'Claims paid back', v: r.refund, t: T('Approved claims, paid with this salary. Not taxed.') } : null].filter(Boolean);
   }
 
-  FC.pay = { EPF, RULES, epf, socso, pcb, person, share, wages, travelOf, commWhy, dayWork, build, totals, changes, checks, explain, ytd, ageAt, taxCat, TOPS, T4, TAX, TAX27, RELIEF, RELIEF27 };
+  FC.pay = { EPF, RULES, epf, socso, pcb, person, share, wages, unpaidOf, lateOf, partPay, travelOf, commWhy, dayWork, build, totals, changes, checks, explain, ytd, ageAt, taxCat, TOPS, T4, TAX, TAX27, RELIEF, RELIEF27 };
   if (typeof module !== 'undefined' && module.exports) module.exports = FC.pay;
 })(typeof window !== 'undefined' ? window : globalThis);

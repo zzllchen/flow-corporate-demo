@@ -34,11 +34,11 @@
     return { m, p: pages.find((p) => p.id === r.page) || (r.page ? null : pages[0]) };
   }
 
-  let shown = '';
+  let shown = '', last = '';
   function render(top) {
     const r = resolve(route), box = $('#fcPage'), key = route.mod + '/' + route.page + '/' + route.arg;
-    const y = root.scrollY;
-    doc.body.classList.remove('menu');
+    const y = root.scrollY, keep = shown === key || (!shown && last === key) ? ui.place(box) : null; last = key;
+    if (shown !== key || top) doc.body.classList.remove('menu');      // turning the phone draws the page again: an open menu stays
     if (!r || !r.p) {
       tool('');
       const off = modules[route.mod] && !FC.has(route.mod + (route.page ? '/' + route.page : ''));
@@ -56,6 +56,7 @@
     doc.title = `${T(r.p.name || r.m.name)} – ${FC.edition.name}`;
     paintNav();
     if (changed || top) { if (changed) root.scrollTo(0, 0); } else root.scrollTo(0, y);
+    if (keep) keep();
   }
 
   /* the original claim, leave and name card tools live on the same page: shown when their address is open */
@@ -102,7 +103,7 @@
     const waiting = FC.approvals.waiting().length, fresh = notices().filter((n) => !n.seen && (n.weight == null || n.weight >= 70)).length;
     $('#fcTop').replaceChildren(
       h('button', { class: 'tbtn', type: 'button', 'aria-label': 'Menu', title: 'Menu', onclick: () => { if (root.matchMedia('(max-width: 900px)').matches) doc.body.classList.toggle('menu'); else { doc.body.classList.toggle('mini'); FC.setPref('mini', doc.body.classList.contains('mini')); } } }, icon('panel')),
-      (() => { const r = resolve(route); if (!r || !r.p) return null; const sub = r.p.name && r.p.name !== r.m.name && r.m.pages.length > 1; return h('nav', { class: 'crumb', 'aria-label': 'You are here' }, sub ? h('button', { type: 'button', onclick: () => go(r.m.id) }, r.m.name) : h('b', {}, r.m.name), sub ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null, sub ? h('b', {}, r.p.name) : null); })(),
+      (() => { const r = resolve(route); if (!r || !r.p) return ''; /* a page this person can't open has no path to show; null would be written as a word */ const sub = r.p.name && r.p.name !== r.m.name && r.m.pages.length > 1; return h('nav', { class: 'crumb', 'aria-label': 'You are here' }, sub ? h('button', { type: 'button', onclick: () => go(r.m.id) }, r.m.name) : h('b', {}, r.m.name), sub ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null, sub ? h('b', {}, r.p.name) : null); })(),
       h('button', { class: 'fcsearch', type: 'button', onclick: () => command() }, icon('search'), h('span', { class: 'wide' }, 'Search or jump to anything'), h('span', { class: 'narrow' }, 'Search'), h('kbd', { raw: 'Ctrl K' })),
       h('span', { class: 'topsp' }),
       FC.sees('assistant/ask') ? h('button', { class: 'tbtn ask', type: 'button', title: 'Ask Flow', 'aria-label': 'Ask Flow', onclick: () => go('assistant') }, icon('spark'), h('span', {}, 'Ask Flow')) : null,
@@ -115,7 +116,15 @@
     $('#fcTabs').replaceChildren(...[tab(() => go('home'), 'Home', 'home', route.mod === 'home' && route.page !== 'approvals'), tab(() => go('home/approvals'), 'Approvals', 'check', route.page === 'approvals', waiting), tab((e) => createMenu(e.currentTarget), 'New', 'plus', false, 0, 'plus'), FC.sees('assistant/ask') ? tab(() => go('assistant'), 'Ask Flow', 'spark', route.mod === 'assistant') : FC.has('home/tasks') ? tab(() => go('home/tasks'), 'Tasks', 'task', route.page === 'tasks') : null, tab(() => doc.body.classList.add('menu'), 'Menu', 'menu', false)].filter(Boolean));
   }
 
-  const createMenu = (a) => ui.menu(a, [{ head: 'New' }].concat(allActions().map((x) => ({ name: x.name, icon: x.icon, sub: x.hint, run: x.run }))), { two: true });
+  /* the New list. With the bar at the bottom (phones, tablets held upright) it is a sheet from the bottom, like every other panel: a list that has to find its own
+     place beside the button can end up out of sight behind the bars of the browser */
+  const createMenu = (a) => (root.matchMedia('(max-width: 900px)').matches ? createSheet() : createList(a));
+  function createSheet() {
+    if (doc.querySelector('dialog.newsheet[open]')) return;
+    const by = FC.group(allActions(), (x) => x.module), order = FC.edition.modules.filter((m) => by[m] && modules[m]);
+    ui.panel({ title: 'New', class: 'newsheet', live: false, body: (api) => order.map((m) => h('div', { class: 'sect' }, h('h4', {}, modules[m].name), h('div', { class: 'newg' }, by[m].map((x) => h('button', { type: 'button', onclick: () => { api.close(); x.run(); } }, h('span', { class: 'iic' }, icon(x.icon)), h('span', {}, x.name)))))) });
+  }
+  const createList = (a) => ui.menu(a, [{ head: 'New' }].concat(allActions().map((x) => ({ name: x.name, icon: x.icon, sub: x.hint, run: x.run }))), { two: true });
   const langMenu = (a) => ui.menu(a, [['en', 'English'], ['ms', 'Bahasa Malaysia'], ['zh', '中文']].map(([id, name]) => ({ raw: name, on: FC.lang() === id, run: () => FC.setLang(id) })));
   function whoMenu(a) {
     const st = db.settings(), me = FC.me();
@@ -147,7 +156,7 @@
   function bell() {
     const l = notices(), mixed = l.some((n) => n.seen);      // all new: no need to say it on every line
     ui.panel({ title: 'Notices', live: false,
-      body: (api) => (l.length ? h('div', { class: 'ilist' }, l.map((n) => h('button', { class: 'irow', type: 'button', onclick: () => { api.close(); run(n); } }, h('span', { class: 'iic ' + (n.tone || '') }, icon(n.icon || 'bell')), h('div', {}, h('b', { raw: n.title }), n.chip || n.text ? h('small', { raw: n.chip || n.text }) : null), n.big ? h('span', { class: 'iend tnum', raw: n.big }) : null, n.seen || !mixed ? null : h('span', { class: 'pill go' }, 'New')))) : ui.empty({ icon: 'check', title: 'Nothing needs you' })),
+      body: (api) => (l.length ? h('div', { class: 'ilist' }, l.map((n) => h('button', { class: 'irow', type: 'button', onclick: () => { api.close(); run(n); } }, h('span', { class: 'iic ' + (n.tone || '') }, icon(n.icon || 'bell')), h('div', {}, h('b', { raw: n.title }), n.chip || n.text ? h('small', { raw: String(n.chip || n.text).replace(/^\p{Ll}/u, (c) => c.toUpperCase()) }) : null), n.big ? h('span', { class: 'iend tnum', raw: n.big }) : null, n.seen || !mixed ? null : h('span', { class: 'pill go' }, 'New')))) : ui.empty({ icon: 'check', title: 'Nothing needs you' })),
       onclose: () => { FC.setPref('seen', FC.uniq(l.map((n) => n.id))); paintNav(); } });
   }
   const run = (n) => { if (n.run) n.run(); else if (n.go) go(n.go); };
@@ -174,7 +183,8 @@
     }
     const mark = () => Array.from(out.children).forEach((b, i) => { b.classList.toggle('on', i === sel); b.setAttribute('aria-selected', String(i === sel)); if (i === sel) b.scrollIntoView({ block: 'nearest' }); });
     inp.addEventListener('input', () => { sel = 0; paint(); });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % items.length; mark(); } else if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + items.length) % items.length; mark(); } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); } });
+    inp.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return;      // Enter that picks a Chinese word must not open a result
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % items.length; mark(); } else if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + items.length) % items.length; mark(); } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); } });
     d.append(h('div', { class: 'cmdin' }, icon('search'), inp), out, h('div', { class: 'cmdfoot' }, h('span', {}, h('kbd', { raw: '↑ ↓' }), 'Move'), h('span', {}, h('kbd', { raw: 'Enter' }), 'Open'), h('span', {}, h('kbd', { raw: 'Esc' }), 'Close')));
     d.addEventListener('click', (e) => { if (e.target === d) close(); }); d.addEventListener('close', () => d.remove());
     doc.body.append(d); d.showModal(); paint(); inp.focus();
@@ -184,16 +194,26 @@
   let started = false;
   function start() {
     if (started) return; started = true;
-    doc.body.classList.toggle('mini', !!FC.pref('mini', false));
+    const roomy = root.matchMedia('(min-width: 901px)'), slim = () => doc.body.classList.toggle('mini', roomy.matches && !!FC.pref('mini', false)); slim(); if (roomy.addEventListener) roomy.addEventListener('change', slim);      /* the slim menu is for wide screens only: a tablet turned upright gets its names back */
     route = parse(root.location.hash);
     if (!root.location.hash) root.history.replaceState(null, '', '#/home');
-    root.addEventListener('hashchange', () => { const was = route.mod; route = parse(root.location.hash); if (route.mod !== was && navOpen()[route.mod] === false) setOpen(route.mod, true, true); ui.closeAll(); openMod = ''; render(); });      // arriving in a module opens it in the menu
-    doc.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!doc.querySelector('dialog.cmd')) command(); } if (e.key === 'Escape') doc.body.classList.remove('menu'); });
+    root.addEventListener('hashchange', () => { const was = route.mod; route = parse(root.location.hash); if (route.mod !== was && navOpen()[route.mod] === false) setOpen(route.mod, true, true); ui.closeAll(); const s = $('dialog.cmd'); if (s) { s.close(); s.remove(); } openMod = ''; render(); });      // the phone's back button leaves no search box or menu over the next page; arriving in a module opens it in the menu
+    doc.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); if (!doc.querySelector('dialog.cmd')) command(); } if (e.key === 'Escape') doc.body.classList.remove('menu'); });
     $('#fcScrim').addEventListener('click', () => doc.body.classList.remove('menu'));
-    let queued = 0;
-    FC.on('change', () => { if (!queued) queued = root.requestAnimationFrame(() => { queued = 0; if (!toolNow) render(); else paintNav(); }); });
+    /* the bar at the bottom of a phone: a tap that brings no click within a third of a second is carried out anyway. An iPhone keeps some taps near the bottom edge for
+       itself, and a bar that is drawn again under the finger loses the tap. The end of the touch is heard on the part that was touched, because that part may be gone from the page by then */
+    const bar = $('#fcTabs'); let late = 0;
+    doc.addEventListener('click', () => clearTimeout(late), true);
+    bar.addEventListener('touchstart', (e) => {
+      const b = e.target.closest('button'), t = e.touches[0], at = Date.now(); if (!b || e.touches.length > 1) return; const i = Array.from(bar.children).indexOf(b), x = t.clientX, y = t.clientY;
+      e.target.addEventListener('touchend', (z) => { const u = z.changedTouches[0]; if (Date.now() - at > 900 || Math.hypot(u.clientX - x, u.clientY - y) > 14) return; clearTimeout(late); late = setTimeout(() => { const n = bar.children[i]; if (n) n.click(); }, 330); }, { once: true, passive: true });
+    }, { passive: true });
+    let queued = 0, drawnAt = 0, hit = null;
+    FC.on('change', () => { if (!queued) queued = root.requestAnimationFrame(() => { queued = 0; drawnAt = Date.now(); if (!toolNow) render(); else paintNav(); }); });
+    /* a double tap on a button that saves at once: the list has moved up by then and the second tap would land on the next line. A second tap on the same spot, right after the page was drawn again, does nothing; the keyboard is not touched (detail 0) */
+    $('#fcPage').addEventListener('click', (e) => { if (!e.detail) return; const n = Date.now(), p = hit; hit = { x: e.clientX, y: e.clientY, t: n }; if (p && n - p.t < 400 && drawnAt >= p.t && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 16) { e.preventDefault(); e.stopPropagation(); } }, true);
     root.matchMedia('(max-width: 760px)').addEventListener('change', () => { if (!toolNow) render(); });
-    FC.on('storage-full', () => ui.toast('This browser has run out of space. Reset the demo or remove some pictures.', { tone: 'bad', ms: 8000 }));
+    FC.on('storage-full', () => ui.toast('This was not saved: the browser is out of space. Remove some pictures.', { tone: 'bad', ms: 8000 }));
     render();
     FC.emit('started');
   }

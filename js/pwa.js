@@ -11,7 +11,7 @@
   const isIos = () => /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = () => /Android/.test(UA);
   const isPhone = () => isIos() || isAndroid();
-  const inAppBrowser = () => /FBAN|FBAV|Instagram|Line\/|MicroMessenger|WhatsApp|GSA\/|Messenger/i.test(UA);
+  const inAppBrowser = () => /FBAN|FBAV|Instagram|Line\/|MicroMessenger|WhatsApp|GSA\/|Messenger|TikTok|musical_ly|Bytedance|LinkedInApp|Snapchat|Telegram|; wv\)/i.test(UA) || (/iPad|iPhone|iPod/.test(UA) && !/Safari\//.test(UA) && !standalone());      // "; wv)" = any Android app's own browser; on iPhone those leave "Safari" out
   const standalone = () => !!(navigator.standalone || (root.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)));
   const online = () => navigator.onLine !== false;
 
@@ -64,10 +64,11 @@
   }
 
   let wasOffline = !online();
+  const say = (s) => (root.FC && root.FC.T ? root.FC.T(s) : s);      // in the chosen language
   function netChanged() {
     const on = online();
-    if (!on) { wasOffline = true; bar('No signal. You can still snap receipts: they are saved on your phone.', { kind: 'off' }); bus.emit('offline'); }
-    else { const back = wasOffline; wasOffline = false; if (back) bar('You are back online.', { kind: 'on', seconds: 5 }); else bar(''); bus.emit('online', { back }); warm(); }
+    if (!on) { wasOffline = true; bar(say('No signal. You can keep working.'), { kind: 'off' }); bus.emit('offline'); }
+    else { const back = wasOffline; wasOffline = false; if (back) bar(say('You are back online.'), { kind: 'on', seconds: 5 }); else bar(''); bus.emit('online', { back }); warm(); }
   }
 
   /* ---------- put it on the home screen ---------- */
@@ -85,7 +86,8 @@
     root.addEventListener('online', netChanged); root.addEventListener('offline', netChanged);
     if (!online()) netChanged();
     const okHost = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (!('serviceWorker' in navigator) || !okHost) return;
+    let sw = null; try { sw = navigator.serviceWorker; } catch (e) { /* a closed-off frame or a private window refuses even the question */ }
+    if (!sw || !okHost) return;
     navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then(() => {
       const go = () => { warm().catch(() => {}); };
       (root.requestIdleCallback || ((f) => setTimeout(f, 3000)))(() => setTimeout(go, 4000));

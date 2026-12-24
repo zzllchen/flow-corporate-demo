@@ -11,9 +11,8 @@
 <!-- Microsoft sends the person back to this page after they sign in. This script hands the answer to the Claim Builder window and the popup closes. -->
 <script src="vendor/msal-redirect-bridge.min.js"></script>
 <script>
-  msalRedirectBridge.broadcastResponseToMainFrame().catch(function (e) {
-    document.querySelector('p').textContent = 'Sign-in could not finish: ' + (e && e.message ? e.message : e) + ' You can close this window.';
-  });
+  function failed(e) { document.querySelector('p').textContent = 'Sign-in could not finish: ' + (e && e.message ? e.message : e) + ' You can close this window.'; }
+  if (window.msalRedirectBridge) msalRedirectBridge.broadcastResponseToMainFrame().catch(failed); else failed('check your internet.');      // the file above did not arrive
 </script>
 </body>
 </html>

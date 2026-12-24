@@ -4,14 +4,15 @@
 
 :root {
   --blue: #0b5cbf; --blue-d: #08499a; --blue-50: #f3f7fd; --blue-100: #e4eefb;
-  --ink: #111b2e; --ink-2: #2c3649; --muted: #5d6879; --faint: #8a93a3;
-  --line: #e6e8ec; --line-2: #d8dce3;
+  --ink: #111b2e; --ink-2: #2c3649; --muted: #5d6879; --faint: #646e80; --icon: #8a93a3;      /* --faint is for words: 5.1:1 on white, 4.8:1 on the page. --icon is for small pictures beside words */
+  --line: #e6e8ec; --line-2: #d8dce3; --field: #8b94a4;      /* --field is the edge of a box to fill in: 3:1 on white */
   --canvas: #f5f6f8; --panel: #ffffff; --side-bg: #fafbfc;
   --ring: 0 0 0 3px rgba(11, 92, 191, .16);
   --card: none; --r: 10px;
   --ok: #067647; --ok-bg: #edf8f1; --warn: #9a5a07; --warn-bg: #fdf5e8; --bad: #b42318; --bad-bg: #fdf1f0;
 }
 body.fc { background: var(--canvas); color: var(--ink); font-feature-settings: "tnum" 1, "cv11" 1; }
+body.fc { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif; }      /* Chinese characters always get a Chinese font, never a Japanese one */
 body.fc #fcMain, body.fc #fcPage { background: var(--canvas); }
 
 /* ---------- side menu: grouped like a working day ---------- */
@@ -56,30 +57,36 @@ body.fc .top::before { display: none; }
 /* ---------- page ---------- */
 .phead h1 { font-size: 22px; font-weight: 680; letter-spacing: -.02em; }
 .phead p { font-size: 13.8px; color: var(--muted); }
+.phead:has(+ .fcard > .fempty .fb.primary) > .pacts:has(> .fb.primary:only-child) { display: none; }      /* an empty page has its one button in the middle, not a second one at the top */
 
 /* panels: flat, one thin line, small corners, the title small and firm */
 .fcard, .kpi, .ftable { border: 1px solid var(--line); border-radius: 10px; box-shadow: none; background: var(--panel); }
 .fcard { padding: 18px 20px; gap: 12px; }
 .fcard.flush > header { padding: 16px 20px 0; }
-.fcard h3 { font-size: 14px; font-weight: 650; letter-spacing: -.005em; } .fcard h3 .ic { width: 16px; height: 16px; color: var(--faint); }
+.fcard h3 { font-size: 14px; font-weight: 650; letter-spacing: -.005em; } .fcard h3 .ic { width: 16px; height: 16px; color: var(--icon); align-self: flex-start; margin-top: 3px; }
 .fcard > header p { font-size: 12.8px; }
+/* what stands at the right of a card's title is level with the title and never makes the card taller, however big it is to tap */
+.fcard > header > .flink { margin-block: -1px; white-space: nowrap; } .fcard > header > .fb.sm, .fcard > header > .rowx { margin-block: -5px; } .fcard > header > .cact { min-height: 32px; margin-block: -5px; }
 .fcard .ftable { margin: 0 -20px -18px; }
-button.kpi:hover { border-color: var(--line-2); background: #fcfcfd; }
+button.kpi:hover { border-color: #c9ced7; background: #fcfcfd; }
 .kpi { padding: 15px 18px 14px; border-radius: 10px; }
-.kl { font-size: 12.5px; font-weight: 550; color: var(--muted); } .kl .ic { color: var(--faint); width: 15px; height: 15px; }
+.kl { font-size: 12.5px; font-weight: 550; color: var(--muted); } .kl .ic { color: var(--icon); width: 15px; height: 15px; }
 .kv2 { font-size: 26px; font-weight: 650; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 
 /* the morning card: a plain white panel, no glow */
-.hero { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: none; padding: 24px 26px; }
+.hero { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: none; padding: 24px 26px; }
 .hero::before { display: none; }
 .hero h1 { font-size: 24px; font-weight: 680; letter-spacing: -.022em; }
 .hero .sub { color: var(--muted); font-size: 14.5px; }
-.bitem { background: var(--canvas); border: 1px solid var(--line); border-radius: 9px; }
+.bitem { background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; }
+.hero .fnote.home-due { background: var(--canvas); border-color: var(--line); }
 
 /* buttons */
 .fb { height: 36px; border-radius: 8px; font-size: 13.5px; font-weight: 600; border-color: var(--line-2); }
 .fb:hover { background: #f6f7f9; border-color: #c9ced7; }
 .fb.primary { box-shadow: none; } .fb.primary:hover { background: var(--blue-d); }
+.fb.primary:disabled, .fb.primary:disabled:hover { opacity: 1; background: #e9edf3; border-color: var(--line-2); color: var(--muted); }      /* a switched-off main button can still be read */
+.fb.flip:has(.ic):not(.only) { flex-direction: row-reverse; padding: 0 13px 0 16px; } button.irow > .ic:last-child { width: 17px; height: 17px; flex: none; color: var(--icon); }
 .fb.tint { background: var(--blue-50); color: var(--blue-d); border-color: #d9e5f6; } .fb.tint:hover { background: var(--blue-100); }
 .fb.plain:hover, .fb.plain.on { background: #eef0f3; }
 .fb.sm { height: 32px; border-radius: 7px; }
@@ -92,11 +99,13 @@ button.kpi:hover { border-color: var(--line-2); background: #fcfcfd; }
 
 /* notes: thin and quiet */
 .fnote { border-radius: 8px; background: #f6f7f9; border: 1px solid var(--line); font-size: 13.5px; }
+.fnote:has(> :is(.fb, .flink)), .fnote:has(.sto-line) { align-items: center; } .fnote:has(> :is(.fb, .flink)) > .ic, .fnote:has(.sto-line) > .ic { margin-top: 0; } @media (max-width: 760px) { .fnote:has(.sto-line > :nth-child(4)) > .ic { align-self: flex-start; margin-top: 2px; } } @media (max-width: 480px) { .fnote:has(> div > .sto-line):has(> .fb) { flex-wrap: wrap; } .fnote:has(> .fb) > div:has(> .sto-line) { flex: 999 1 130px; } .fnote:has(> div > .sto-line) > .fb { flex: 1 0 auto; } }
 .fnote.ok { background: var(--ok-bg); border-color: #d3ecdc; } .fnote.wait { background: var(--warn-bg); border-color: #f2e0c2; } .fnote.bad { background: var(--bad-bg); border-color: #f5d5d1; }
 
 /* segmented controls and tabs */
 .seg { background: #eef0f3; border-radius: 8px; padding: 2px; }
 .seg button { height: 30px; border-radius: 6px; font-size: 13px; }
+@media (max-width: 420px) { :where(.pbody) > .seg { display: flex; justify-self: stretch; gap: 0; } :where(.pbody) > .seg button { flex: 1 1 auto; justify-content: center; padding: 0 6px; } }      /* a switch in a panel fills a small phone: the last word is not cut */
 .ptab button.on, .ptab button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--blue); }
 
 /* tables */
@@ -106,26 +115,33 @@ button.kpi:hover { border-color: var(--line-2); background: #fcfcfd; }
 .ttop { border-bottom-color: var(--line); }
 
 /* forms, panels, menus */
-body.fc input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), body.fc select, body.fc textarea { border-radius: 8px; border-color: var(--line-2); }
+body.fc input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), body.fc select, body.fc textarea { border-radius: 8px; --line-2: var(--field); }
+:where(body.fc) :is(input, select, textarea):hover:where(:not(:focus, :disabled, .bad, .guess, .need)) { border-color: var(--line-2); }
+.tsearch, .askbar, .com-askbar, .quo-psearch, .sto-step, .quo-step, input[type=color] { border-color: var(--field); }
+body.fc .ff.bad :is(input, select, textarea) { border-color: #d92d20; background: var(--bad-bg); }
+.ferr { display: flex; align-items: center; gap: 5px; color: var(--bad); font-weight: 550; line-height: 1.35; } .ferr .ic { width: 14px; height: 14px; }
+.fform > .ff:has(> :only-child:empty) { display: none; }      /* a hint with nothing to say takes no row */
+.tickb { border-color: var(--field); } .switch { background: var(--field); }
 dialog.fpanel { border-radius: 12px 0 0 12px; box-shadow: -12px 0 40px -20px rgba(17, 27, 46, .25); }
 dialog.fpanel.center { border-radius: 12px; }
 dialog::backdrop { background: rgba(17, 27, 46, .32); backdrop-filter: none; }
+@media screen { html:has(dialog[open]) { background: #abb0b7; } html:has(dialog[open]) > body.fc { min-height: 100vh; } } @media screen and (min-width: 761px) { html:has(dialog.fpanel:not(.center)[open]):not(:has(dialog.center[open], dialog.cmd[open])) { background: #fff; } }      /* the room kept for the scroll bar is as dark as the page beside it */
 .fmenu { border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 12px 32px -12px rgba(17, 27, 46, .22); }
 dialog.cmd { border-radius: 12px; }
-.toast { border-radius: 9px; }
-
-
-
+.toast { border-radius: 8px; }
+@media (min-width: 761px) { dialog.fpanel:not(.center) .toasts { left: auto; right: 26px; transform: none; justify-items: end; max-width: min(508px, calc(100vw - 52px)); } }
+@media (min-width: 761px) and (pointer: fine) { .fpanel .fform input:is([type=date], [type=time], [type=month]) { height: 42px; } }
 
 /* phone */
 @media (max-width: 900px) {
   #fcTabs { background: rgba(255, 255, 255, .97); border-top: 1px solid var(--line); box-shadow: none; }
   .fcard { padding: 16px; } .fcard .ftable { margin: 0 -16px -16px; } .fcard.flush > header { padding: 14px 16px 0; }
-  .hero { padding: 18px; border-radius: 10px; } .hero h1 { font-size: 21px; }
+  .hero { padding: 18px; } .hero h1 { font-size: 21px; }
   .kpi { padding: 13px 14px; } .kv2 { font-size: 22px; }
   .phead h1 { font-size: 20px; }
-  dialog.fpanel, dialog.fpanel.wide { border-radius: 12px 12px 0 0; }
 }
+@media (max-width: 760px) { dialog.fpanel, dialog.fpanel.wide, dialog.fpanel.center, dialog.fpanel.center.wide { border-radius: 12px 12px 0 0; } }      /* here every panel rises from the bottom edge */
+dialog.fpanel.center .toasts { top: max(14px, env(safe-area-inset-top)); bottom: auto !important; }      /* a small question in the middle or at the bottom: a message must not cover its buttons */
 
 /* ---------- leftover glows and gradients: flat surfaces everywhere (stripes in charts and loading shimmer stay) ---------- */
 .ftag.ai { background: var(--blue-50); color: var(--blue-d); }
@@ -151,7 +167,7 @@ dialog.cmd { border-radius: 12px; }
 :root { --topb: 56px; }
 body.fc .top { height: var(--topb); background: #fff; }
 .fctop { height: var(--topb); padding: 0 20px 0 14px; gap: 6px; }
-.fctop > .tbtn:first-child { color: var(--faint); }
+.fctop > .tbtn:first-child { color: var(--icon); }
 .crumb { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 14px 0 4px; font-size: 13.5px; white-space: nowrap; }
 .crumb button { border: 0; background: none; padding: 4px 2px; color: var(--muted); font: inherit; font-weight: 550; border-radius: 5px; } .crumb button:hover { color: var(--ink); }
 .crumb .sep { color: #c3c8d1; } .crumb b { color: var(--ink); font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
@@ -171,12 +187,15 @@ body.fc .top { height: var(--topb); background: #fff; }
 .fcco .colo.img { min-width: 0; max-width: 78px; height: 32px; border-radius: 0; background: none; } .fcco .colo.img img { max-width: 78px; height: 32px; }
 .fcco b { font-size: 13.6px; } .fcco small { font-size: 11px; }
 .fcnav { padding-top: 6px; }
-@media (max-width: 1180px) { .crumb { display: none; } }
+@media (max-width: 1180px) { .crumb { display: none; } } @media (min-width: 1280px) { .crumb { flex: none; } }
 @media (max-width: 900px) { .fctop { padding: 0 12px; } .fcsearch { flex: 1; max-width: none; } .viewas::before { display: none; } .viewas { margin-left: 0; } }
 @media (hover: none) { th button { min-height: 36px; } .bmove { width: 36px; height: 36px; top: 2px; right: 2px; } }
 @media (max-width: 900px) { .viewas { min-width: 40px; height: 40px; justify-content: center; } }
-@media (max-width: 1080px) and (hover: none), (max-width: 900px) { .seg button { height: 40px; } .fb.sm { height: 40px; } .fb.sm.only { width: 40px; } .pfoot .fb.only { width: 44px; height: 44px; } }
-@media (max-width: 1100px) and (min-width: 761px) { .sto-row { grid-template-columns: 20px minmax(110px, 1fr) 86px 92px 108px 88px 76px; gap: 0 10px; padding: 12px 16px; } }
+@media (max-width: 1080px) and (hover: none), (max-width: 900px) { .seg button { height: 40px; } .fb { height: 44px; } .fb.only { width: 44px; } .fb.sm { height: 40px; } .fb.sm.only { width: 40px; } .pfoot .fb.only { width: 44px; height: 44px; } }
+@media (max-width: 1080px) and (hover: none), (max-width: 900px) { .fcard > header > .fb.sm, .fcard > header > .rowx, .fcard > header > .cact { margin-block: -9px; } .fcard > header > .cact { min-height: 40px; } .fcard > header:not(:has(p)) > .fb.sm { margin-bottom: -3px; } .fin-chart > header { margin-bottom: 6px; } }
+@media (max-width: 1080px), (hover: none), (pointer: coarse) { .fcard > header > .flink { display: inline-flex; align-items: center; min-height: 40px; margin-block: -9px; } }
+@media (max-width: 760px) { .fcard.hr-mine > header > .rowx, .fcard.quo-gaps > header > .fb.sm { margin-block: 0; } }      /* here they have a line of their own under the title */
+@media (min-width: 761px) { .phead { min-height: 36px; } } @media (min-width: 761px) and (max-width: 1080px) and (hover: none), (min-width: 761px) and (max-width: 900px) { .phead { min-height: 44px; } .phead:has(.pback) .pacts { margin-bottom: -9px; } }
 .ngroup.line { height: 1px; padding: 0; margin: 12px 10px; background: var(--line); }
 
 /* the logo block: the WFC mark only, centred on the two lines beside it */
@@ -198,6 +217,21 @@ body.fc { font-size: 15px; line-height: 1.5; }
 .ilist .irow small, .bitem p { font-size: 13.5px; }
 @media (max-width: 900px) { body.fc { font-size: 15.5px; } }
 
+/* the New sheet on a phone: big targets, two or three beside each other, by department */
+.newg { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+.newg button { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: 14px; font-weight: 560; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: normal; text-align: left; }
+.newg button:active { background: var(--blue-50); } .newg .iic { width: 28px; height: 28px; border-radius: 8px; } .newg .iic .ic { width: 16px; height: 16px; } .newg button > span:last-child { min-width: 0; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+.newsheet .sect > h4 { color: var(--muted); font-size: 13px; font-weight: 600; }
+body.fc button, body.fc a, body.fc label, body.fc select, body.fc summary { touch-action: manipulation; }
+@media (max-width: 760px), (pointer: coarse) { body.fc input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), body.fc textarea, body.fc select { font-size: 16px !important; } }      /* an iPhone zooms in on anything smaller, and stays zoomed */
+/* a list to choose from: white with our own small arrow. The phone's own look is grey and different on every make. A colour given to it (Roles, something still to fill in) stays */
+@media screen {
+  body.fc.fc select:not(.sto-cmp select) { -webkit-appearance: none; appearance: none; padding-right: 30px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235d6879' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 10px center !important; background-size: 14px !important; text-overflow: ellipsis; }
+  body.fc.fc #fcPage select.adm-lv { padding-left: 8px; padding-right: 20px !important; background-position: right 5px center !important; background-size: 12px !important; } @media (max-width: 760px) { body.fc.fc #fcPage select.adm-lv { padding-right: 27px !important; background-position: right 9px center !important; } #fcPage .adm-rl .adm-lv { min-width: 84px; min-height: 44px; } }
+}
+input:placeholder-shown { text-overflow: ellipsis; }
+@supports (-webkit-touch-callout: none) { @media (max-width: 900px) { #fcTabs { padding-bottom: max(12px, env(safe-area-inset-bottom)); } } }      /* iPhone: the last few millimetres of the screen belong to Safari */
+
 /* the slim menu (panel button, top left): headings become thin lines, nothing is ever cut */
 body.mini .ngroup { font-size: 0; height: 1px; padding: 0; margin: 10px 16px; background: var(--line); overflow: hidden; }
 body.mini .fcnav > .ngroup:first-child { display: none; }
@@ -205,3 +239,53 @@ body.mini .fcco small, body.mini .fcco b { display: none; }
 body.mini .nm > button { justify-content: center; padding: 9px 0; } body.mini .nm > button .nbadge { display: none; }
 @media (max-width: 900px) { .kv2 { font-size: 23px; } } @media (max-width: 420px) { .kv2 { font-size: 21px; white-space: normal; overflow-wrap: anywhere; } }
 .pill, .ftag { font-size: 13px; }
+
+/* ---------- every device ---------- */
+.fcsearch { min-width: 0; }      /* the search box gives way first, so the bar never runs off the side */
+@media (max-width: 400px), (min-width: 901px) and (max-width: 1040px) { body.tool #btnAi { font-size: 0; gap: 0; width: 38px; padding: 0; justify-content: center; } body.tool #btnAi .aidot { display: none; } body.tool #btnAi::after { content: "AI"; font-size: 13px; } }      /* Name cards on a narrow bar: two letters, not a dot that says nothing */
+@media (hover: none) { .tickb:not(.on):hover { border-color: var(--field); color: transparent; } }      /* after a finger unticks, the tick must not stay */
+@media (pointer: coarse) { .tbtn::after, .pback::after { content: ""; position: absolute; inset: -5px -2px; } .pback, .switch { position: relative; } .switch::before { content: ""; position: absolute; inset: -9px -4px; } .toast button { min-height: 36px; } }      /* small to look at, big enough for a thumb */
+@media (max-height: 500px) { .phd { padding-top: 10px; padding-bottom: 8px; } .pbody { padding-top: 12px; padding-bottom: 14px; } body.fc .pfoot { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); } body.fc .pfoot .fb:not(.only) { height: 40px; } .askwrap { min-height: 220px; } }      /* a phone on its side: the room goes to what is being read */
+@media (min-width: 2200px) { #fcPage { max-width: 1760px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+#fcTabs button { align-content: start; } @media (max-width: 360px) { #fcTabs { padding-left: 0; padding-right: 0; } #fcTabs button { font-size: 10px; letter-spacing: -.01em; } .kv2 { font-size: 18px; } .kpis .kpi { padding-left: 11px; padding-right: 11px; } }      /* the narrowest phones: amounts are not cut in two, "Laman utama" fits, and the pictures stay level */
+@media (pointer: coarse) { .fpick button, th button { min-height: 40px; } .toast button { min-height: 40px; min-width: 56px; } .adm-sw { width: 40px; height: 40px; } .adm-offwhy summary { min-height: 40px; } }
+@media (hover: none), (pointer: coarse) { .ftable thead th button { margin-block: -10px; } }      /* the heading of a list: a tall place to tap, a low row to look at */
+.adm-plan .ftag { padding: 0; background: none; } .adm-plan .rowx { gap: 4px 16px; } @media (max-width: 389px), (min-width: 761px) and (max-width: 1200px) { .adm-price { grid-template-columns: minmax(0, 1fr); } } .fnote.wait .pill.wait { padding-left: 0; padding-right: 0; background: none; }      /* no box on a box of the same colour */
+.rowx:has(> .adm-sw) { gap: 6px 4px; } @media (max-width: 380px) { .rowx:has(> .adm-sw) { gap: 6px 2px; } }      /* seven colours stay on one line */
+@media (min-width: 761px) and (max-width: 1240px) { .ftable .ass-cut { -webkit-line-clamp: 2; } }
+.chart svg { touch-action: pan-y; } svg .reft { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }      /* a finger across a chart reads it, up and down scrolls; the name of a line stays readable over a column */
+.fcnav { overscroll-behavior: contain; }
+@media (max-width: 900px) { .loginhero { border-right: 0; } }
+@media (max-width: 760px) { .paper { padding: 18px 12px; } .paper table { font-size: 12px; } .paper th, .paper td { padding-left: 3px; padding-right: 3px; } }
+@media (max-width: 420px) { .upl-row { grid-template-columns: 34px minmax(0, 1fr) 36px; gap: 4px 10px; } .upl-row > .upl-amt { grid-column: 2; grid-row: 2; } .upl-row > :last-child { grid-column: 3; grid-row: 1; } }
+@media (max-width: 360px) { .home-appr .iend { grid-column: 2 / -1; grid-auto-flow: column; justify-content: start; justify-items: start; align-items: center; } }
+/* with the Tab key you always see where you are, also on a blue button; a finger or mouse never shows it */
+body.fc :is(button, a, summary, label, [role=button], [tabindex="0"]):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.fmenu :is(button, a):focus-visible, .fcnav :is(button, a):focus-visible, .ftable tr:focus-visible, .ilist > :focus-visible, .seg button:focus-visible, .ptab button:focus-visible { outline-offset: -2px !important; }
+.fc :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 1px var(--blue), var(--ring); }
+.fc .ff.bad :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 1px #d92d20, 0 0 0 3px rgba(217, 45, 32, .16); }
+@supports (-webkit-touch-callout: none) { .fpanel input.nodate::before { content: attr(data-ph); color: var(--faint); } .fpanel input.nodate::-webkit-date-and-time-value { display: none; } }      /* an iPhone shows nothing at all in an empty date box */
+@media (min-width: 901px) { html { scroll-padding-top: calc(var(--topb, 56px) + 8px); } }      /* going back with Shift+Tab never lands under the bar */
+.tbtn.ask, .tbtn.new { white-space: nowrap; flex: none; }
+@media (min-width: 761px) { .cal .cev, .cal .mar-kd, .cal .cday .dn small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: auto; line-height: 1.3; } .cal .mar-kd, .cal .cday .dn small { display: block; -webkit-line-clamp: none; } }
+@media (min-width: 761px) and (max-width: 1100px) { .mon-tabs { flex-wrap: wrap; } }
+@media (max-width: 480px) { .paper .pnum th:first-child, .paper .pnum td:first-child { display: none; } .paper .pnum th:nth-child(n+3), .paper .pnum td:nth-child(n+3) { white-space: nowrap; } }
+/* Ctrl+P, or Share > Print, with a quotation or invoice open: only the paper */
+@media print {
+  body:has(dialog.fpanel .paper) > *:not(dialog.fpanel), dialog.fpanel:has(.paper) .phd, dialog.fpanel:has(.paper) .pfoot { display: none !important; }
+  dialog.fpanel:has(.paper), dialog.fpanel:has(.paper) .pin, dialog.fpanel:has(.paper) .pbody { position: static; display: block; width: auto; max-width: none; height: auto !important; max-height: none !important; margin: 0; padding: 0; overflow: visible; box-shadow: none; animation: none; }
+  dialog.fpanel .paper { border: 0; box-shadow: none; padding: 0; }
+}
+
+/* ---------- the same corner, edge and figure on every page ---------- */
+.mon-tile, .mon-bal, .mon-ask, .mon-done .mon-sures, .mon-verdict, .pay-line, .pay-steps, .com-day, .com-week, .com-req, .com-task, .com-bar, .com-mon, .mar-season, .mar-trail, .sal-first, .fin-fix, .ass-kinds button, .ass-start button { border-radius: 10px; }
+.mon-tf, .hr-cell b, .hr-big, .pay-hero b, .pay-net b, .pay-figs b, .mon-nums b, .ope-mtop > div b, .adm-plan h2, .adm-price b, .sto-figs b, .fin-amt b { font-weight: 650; }
+.mar-score { height: 24px; border-radius: 6px; font-weight: 600; } .mar-score b { border-radius: 4px; } .mon-bn em { border-radius: 6px; font-weight: 600; }
+@media (min-width: 901px) { #fcPage .ope-tools .ope-sel { min-height: 36px; padding: 4px 30px 4px 11px; font-size: 13.6px; } } @media (min-width: 761px) { .mon-mn { padding: 1px; border-radius: 8px; } }
+@media (max-width: 1080px) and (hover: none), (max-width: 900px) { #fcPage .ope-tools .ope-sel { height: 44px; padding-top: 4px; padding-bottom: 4px; } .ttop .tsearch, .ttop .fb.sm { height: 44px; } .ttop .fb.sm.only { width: 44px; } .hr-sel select { min-height: 44px !important; } .mon-mn { padding: 1px; border-radius: 8px; } }
+
+/* ---------- a thumb never hits the line above or below ---------- */
+@media (max-width: 900px) { .nm > button, .nsub button { min-height: 44px; } }
+@media (pointer: coarse), (max-width: 900px) { .fmenu button { min-height: 44px; } .tright:has(> select) > .tsearch, .tright > .sto-cat { height: 44px; } .tright > .sto-cat + .fb.sm.only { width: 44px; height: 44px; } #fcPage select.adm-lv, #fcPage select.adm-role, .adm-lv.fix { min-height: 44px; height: 44px; } }
+@media (max-width: 760px), (pointer: coarse) { .adm-lv.fix { font-size: 16px; } }

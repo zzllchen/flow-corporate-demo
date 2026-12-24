@@ -2068,23 +2068,23 @@
   async function showInstall() {
     const body = $('#installBody'), dlg = $('#installDlg');
     body.textContent = '';
-    const ios = Pwa.isIos(), steps = [];
+    const ios = Pwa.isIos(), steps = [], corp = !!(window.FC && FC.edition), other = /CriOS|EdgiOS|FxiOS/.test(navigator.userAgent);
     if (Pwa.inAppBrowser()) body.append(h('p', { class: 'howtip warn', text: 'You are inside another app (WhatsApp, Gmail, Facebook...). Open this page in ' + (ios ? 'Safari' : 'Chrome') + ' first: tap the menu (… or ⋮) and choose "Open in browser".' }));
     if (ios) {
-      steps.push(h('li', {}, h('span', {}, 'Tap the ', h('b', { text: 'Share' }), ' button ', svgIcon(ICON_SHARE), ' at the bottom of Safari (top right on an iPad).')));
+      steps.push(h('li', {}, h('span', {}, 'Tap the ', h('b', { text: 'Share' }), ' button ', svgIcon(ICON_SHARE), other ? ' beside the web address.' : ' at the bottom of Safari (top right on an iPad).')));
       steps.push(h('li', {}, h('span', {}, 'Scroll down and tap ', h('b', { text: 'Add to Home Screen' }), ' ', svgIcon(ICON_PLUS), '.')));
       steps.push(h('li', {}, h('span', {}, 'Tap ', h('b', { text: 'Add' }), '. From now on open ', h('b', { text: 'Flow' }), ' from its new icon.')));
     } else if (Pwa.canPrompt()) {
       steps.push(h('li', {}, h('span', {}, 'Tap ', h('b', { text: 'Install Flow' }), ' below, then ', h('b', { text: 'Install' }), '.')));
       steps.push(h('li', {}, h('span', {}, 'Open ', h('b', { text: 'Flow' }), ' from its new icon on your home screen.')));
     } else {
-      steps.push(h('li', {}, h('span', {}, 'Tap the menu ', svgIcon(ICON_DOTS), ' at the top right of Chrome.')));
+      steps.push(h('li', {}, h('span', {}, 'Tap the menu ', svgIcon(ICON_DOTS), ' of your browser.')));
       steps.push(h('li', {}, h('span', {}, 'Tap ', h('b', { text: 'Install app' }), ' (or ', h('b', { text: 'Add to Home screen' }), '), then ', h('b', { text: 'Install' }), '.')));
       steps.push(h('li', {}, h('span', {}, 'Open ', h('b', { text: 'Flow' }), ' from its new icon.')));
     }
-    body.append(h('p', { class: 'muted', text: 'It opens like an app, works with no signal, keeps your snapped receipts safe and can remind you when claims are due.' }), h('ol', { class: 'howto' }, steps));
+    body.append(h('p', { class: 'muted', text: corp ? 'It opens like an app.' : 'It opens like an app, works with no signal, keeps your snapped receipts safe and can remind you when claims are due.' }), h('ol', { class: 'howto' }, steps));
     if (!ios && Pwa.canPrompt()) body.append(h('div', { class: 'snapacts' }, h('button', { class: 'primary', type: 'button', text: 'Install Flow', onclick: async () => { const ok = await Pwa.prompt(); if (ok) dlg.close(); } })));
-    if (ios) body.append(h('p', { class: 'howtip warn', text: 'Added Flow before? That old icon opens Safari. Press and hold it, tap Remove App, then follow the steps again.' }));
+    if (ios && !corp) body.append(h('p', { class: 'howtip warn', text: 'Added Flow before? That old icon opens Safari. Press and hold it, tap Remove App, then follow the steps again.' }));
     let n = 0;
     try { n = window.Wallet ? (await Wallet.localAll(owner())).filter((r) => !r.removed && !r.driveId && r.file).length : 0; } catch (e) { n = 0; }
     if (n) {

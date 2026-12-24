@@ -16,21 +16,62 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="css/style.css?v=148">
-<link rel="stylesheet" href="css/cards.css?v=149">
-<link rel="stylesheet" href="corp/css/corp.css?v=13">
-<link rel="stylesheet" href="corp/css/m-marketing.css?v=13">
-<link rel="stylesheet" href="corp/css/m-sales.css?v=13">
-<link rel="stylesheet" href="corp/css/m-quotes.css?v=13">
-<link rel="stylesheet" href="corp/css/m-operations.css?v=13">
-<link rel="stylesheet" href="corp/css/m-stock.css?v=13">
-<link rel="stylesheet" href="corp/css/m-hr.css?v=13">
-<link rel="stylesheet" href="corp/css/m-pay.css?v=13">
-<link rel="stylesheet" href="corp/css/m-finance.css?v=13">
-<link rel="stylesheet" href="corp/css/m-money.css?v=13">
-<link rel="stylesheet" href="corp/css/m-company.css?v=13">
-<link rel="stylesheet" href="corp/css/m-assistant.css?v=13">
-<link rel="stylesheet" href="corp/css/theme.css?v=13">
+<style>.bootbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:100;max-width:440px;margin:0 auto;padding:14px 16px;border:1px solid #c6d0e6;border-radius:12px;background:#fff;color:#0d1b3e;box-shadow:0 10px 30px -10px rgba(17,27,46,.35);font:15px/1.45 system-ui,sans-serif;text-align:center}.bootbar button{display:block;width:100%;height:44px;margin-top:10px;border:0;border-radius:10px;background:var(--blue,#1f4ad8);color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer}#btnDemo.waiting,#btnNoLogin.waiting{opacity:.6;cursor:progress}#loginLogo:not([src]){visibility:hidden}</style>
+<script>
+/* Runs before anything else has arrived, in words any old browser can read. A tap on the welcome page while the programme is still coming over a slow
+   line is kept and done when it is here (corp/start.js calls flowReady); a browser that is too old, or a file that never came, is said in plain words. */
+(function () {
+  var ready = false, tapped = null, name = '', lost = false, old = !window.HTMLDialogElement || !Element.prototype.replaceChildren;
+  /* the word lists may be what is missing, so these few are here: the language chosen last time, or else the phone's own */
+  var W = { ms: ['Pelayar ini terlalu lama untuk Flow. Kemas kini telefon atau pelayar anda, kemudian buka halaman ini semula.', 'Flow tidak dibuka sepenuhnya. Semak internet anda, kemudian muat semula.', 'Muat semula', 'Sedang dibuka…'],
+    zh: ['这个浏览器太旧，无法打开 Flow。请更新手机或浏览器，再打开本页。', 'Flow 没有完全打开。请检查网络，然后重新加载。', '重新加载', '正在打开…'],
+    en: ['This browser is too old for Flow. Update your phone or browser, then open this page again.', 'Flow did not open fully. Check your internet, then reload.', 'Reload', 'Opening…'] };
+  function saved() {
+    var l = '', i, k, m;
+    try { for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (/^flowcorp/.test(k) && k.length < 60) { m = /"lang":"(en|ms|zh)"/.exec(localStorage.getItem(k).slice(0, 4000)); if (m) l = m[1]; } } } catch (e) { l = ''; }
+    return l;
+  }
+  function word(n) { return W[saved() || (/^zh/i.test(navigator.language) ? 'zh' : /^ms/i.test(navigator.language) ? 'ms' : 'en')][n]; }
+  /* the word list of the chosen language comes with the page; the others follow when it is open, so the first visit over a weak line is shorter */
+  window.flowWords = function () {
+    var l = saved(), rest = [], files = {}; ['ms', 'zh'].forEach(function (x) { files[x] = document.getElementById('words-' + x).getAttribute('data-src'); if (x === l) document.write("<script defer src='" + files[x] + "'><\/script>"); else rest.push(x); });
+    window.addEventListener('load', function () { rest.forEach(function (x) { var t = document.createElement('script'); t.src = files[x]; t.onload = function () { if (window.FC && FC.lang && FC.lang() === x && FC.refresh) FC.refresh(); }; document.head.appendChild(t); }); });
+  };
+  function say(text, again) {
+    if (!document.body || document.getElementById('bootBar')) return;
+    var box = document.createElement('div'); box.id = 'bootBar'; box.className = 'bootbar'; box.setAttribute('role', 'alert'); box.appendChild(document.createTextNode(text));
+    if (again) { var b = document.createElement('button'); b.type = 'button'; b.textContent = word(2); b.onclick = function () { location.reload(); }; box.appendChild(b); }
+    document.body.appendChild(box);
+  }
+  document.addEventListener('click', function (e) {
+    var b = !ready && e.target.closest && e.target.closest('#btnDemo, #btnNoLogin'); if (!b) return;
+    e.stopImmediatePropagation(); if (tapped) return; tapped = b; b.className += ' waiting'; name = b.textContent; b.textContent = W[saved() || 'en'][3];
+  }, true);
+  window.addEventListener('error', function (e) { var t = e.target; if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) lost = true; }, true);
+  document.addEventListener('DOMContentLoaded', function () { if (old) say(word(0)); });
+  window.addEventListener('load', function () { if (!old && (lost || !ready)) say(word(1), true); });
+  window.flowReady = function () {
+    ready = true;
+    ['btnGoogle', 'btnMicrosoft'].forEach(function (id) { document.getElementById(id).disabled = false; });
+    if (tapped) { tapped.classList.remove('waiting'); tapped.textContent = name; tapped.click(); tapped = null; }
+  };
+})();
+</script>
+<link rel="stylesheet" href="css/style.css?v=149">
+<link rel="stylesheet" href="css/cards.css?v=160">
+<link rel="stylesheet" href="corp/css/corp.css?v=16">
+<link rel="stylesheet" href="corp/css/m-marketing.css?v=16">
+<link rel="stylesheet" href="corp/css/m-sales.css?v=16">
+<link rel="stylesheet" href="corp/css/m-quotes.css?v=16">
+<link rel="stylesheet" href="corp/css/m-operations.css?v=16">
+<link rel="stylesheet" href="corp/css/m-stock.css?v=16">
+<link rel="stylesheet" href="corp/css/m-hr.css?v=16">
+<link rel="stylesheet" href="corp/css/m-pay.css?v=16">
+<link rel="stylesheet" href="corp/css/m-finance.css?v=16">
+<link rel="stylesheet" href="corp/css/m-money.css?v=16">
+<link rel="stylesheet" href="corp/css/m-company.css?v=16">
+<link rel="stylesheet" href="corp/css/m-assistant.css?v=16">
+<link rel="stylesheet" href="corp/css/theme.css?v=16">
 </head>
 <body class="fc locked">
 <aside id="fcSide"></aside>
@@ -70,7 +111,7 @@
 </header>
 <div class="netbar" id="netBar" role="status" aria-live="polite" hidden></div>
 <div class="installbar" id="installBar" hidden>
-  <span><b>Put Flow on your home screen.</b> It opens like an app, works with no signal and keeps your receipts safe.</span>
+  <span><b>Put Flow on your home screen.</b> It opens like an app.</span>
   <span class="ibtns"><button class="chipbtn" id="btnInstallShow" type="button">Show me how</button><button class="link subtle" id="btnInstallHide" type="button">Not now</button></span>
 </div>
 
@@ -100,11 +141,11 @@
       <p class="lsub">Look around a sample company, or sign in with your work email.</p>
       <button class="primary demogo" id="btnDemo" type="button">Open the demo company</button>
       <div class="lor"><span>or</span></div>
-      <button class="sso" id="btnGoogle" type="button">
+      <button class="sso" id="btnGoogle" type="button" disabled>
         <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
         <span>Continue with Google</span>
       </button>
-      <button class="sso" id="btnMicrosoft" type="button">
+      <button class="sso" id="btnMicrosoft" type="button" disabled>
         <svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
         <span>Continue with Microsoft</span>
       </button>
@@ -306,16 +347,16 @@
   </form>
 </dialog>
 
-<script defer src="corp/isolate.js?v=13"></script>
-<script defer src="corp/edition.js?v=13"></script>
-<script defer src="js/pwa.js?v=148"></script>
+<script defer src="corp/isolate.js?v=16"></script>
+<script defer src="corp/edition.js?v=16"></script>
+<script defer src="js/pwa.js?v=149"></script>
 <script defer src="js/lazy.js?v=148"></script>
 <script defer src="assets/logo.js"></script>
-<script defer src="js/tng.js?v=150"></script>
+<script defer src="js/tng.js?v=160"></script>
 <script defer src="js/xlsx.js?v=148"></script>
 <script defer src="js/pdf.js?v=148"></script>
-<script defer src="js/receipts.js?v=150"></script>
-<script defer src="js/extract.js?v=8"></script>
+<script defer src="js/receipts.js?v=161"></script>
+<script defer src="js/extract.js?v=9"></script>
 <script defer src="js/scan.js?v=3"></script>
 <script defer src="js/wallet.js?v=3"></script>
 <script defer src="js/remind.js?v=148"></script>
@@ -327,49 +368,49 @@
 <script defer src="js/accounts.js?v=148"></script>
 <script defer src="js/folder.js?v=148"></script>
 <script defer src="js/fx.js?v=148"></script>
-<script defer src="js/petrol.js?v=148"></script>
-<script defer src="js/validate.js?v=148"></script>
-<script defer src="js/ocr.js?v=148"></script>
+<script defer src="js/petrol.js?v=149"></script>
+<script defer src="js/validate.js?v=149"></script>
+<script defer src="js/ocr.js?v=149"></script>
 <script defer src="js/draft.js?v=148"></script>
 <script defer src="js/planb.js?v=148"></script>
 <script defer src="js/aipanel.js?v=148"></script>
-<script defer src="js/cards.js?v=150"></script>
-<script defer src="js/app.js?v=150"></script>
-<script defer src="corp/core/base.js?v=13"></script>
-<script defer src="corp/core/rules.js?v=13"></script>
-<script defer src="corp/core/store.js?v=13"></script>
-<script defer src="corp/core/access.js?v=13"></script>
-<script defer src="corp/core/logic.js?v=13"></script>
-<script defer src="corp/core/bank.js?v=13"></script>
-<script defer src="corp/core/papers.js?v=13"></script>
-<script defer src="corp/core/payroll.js?v=13"></script>
-<script defer src="corp/core/nlp.js?v=13"></script>
-<script defer src="corp/core/ask.js?v=13"></script>
-<script defer src="corp/core/i18n.js?v=13"></script>
-<script defer src="corp/words/ms.js?v=13"></script>
-<script defer src="corp/words/zh.js?v=13"></script>
-<script defer src="corp/core/flows.js?v=13"></script>
-<script defer src="corp/core/alerts.js?v=13"></script>
-<script defer src="corp/core/ui.js?v=13"></script>
-<script defer src="corp/core/charts.js?v=13"></script>
-<script defer src="corp/core/docs.js?v=13"></script>
-<script defer src="corp/core/shell.js?v=13"></script>
-<script defer src="corp/data/brand-logo.js?v=13"></script>
-<script defer src="corp/data/light.js?v=13"></script>
-<script defer src="corp/modules/home.js?v=13"></script>
-<script defer src="corp/modules/marketing.js?v=13"></script>
-<script defer src="corp/modules/sales.js?v=13"></script>
-<script defer src="corp/modules/quotes.js?v=13"></script>
-<script defer src="corp/modules/operations.js?v=13"></script>
-<script defer src="corp/modules/stock.js?v=13"></script>
-<script defer src="corp/modules/hr.js?v=13"></script>
-<script defer src="corp/modules/pay.js?v=13"></script>
-<script defer src="corp/modules/finance.js?v=13"></script>
-<script defer src="corp/modules/money.js?v=13"></script>
-<script defer src="corp/modules/upload.js?v=13"></script>
-<script defer src="corp/modules/company.js?v=13"></script>
-<script defer src="corp/modules/assistant.js?v=13"></script>
-<script defer src="corp/modules/admin.js?v=13"></script>
-<script defer src="corp/start.js?v=13"></script>
+<script defer src="js/cards.js?v=161"></script>
+<script defer src="js/app.js?v=161"></script>
+<script defer src="corp/core/base.js?v=16"></script>
+<script defer src="corp/core/rules.js?v=16"></script>
+<script defer src="corp/core/store.js?v=16"></script>
+<script defer src="corp/core/access.js?v=16"></script>
+<script defer src="corp/core/logic.js?v=16"></script>
+<script defer src="corp/core/bank.js?v=16"></script>
+<script defer src="corp/core/papers.js?v=16"></script>
+<script defer src="corp/core/payroll.js?v=16"></script>
+<script defer src="corp/core/nlp.js?v=16"></script>
+<script defer src="corp/core/ask.js?v=16"></script>
+<script defer src="corp/core/i18n.js?v=16"></script>
+<template id="words-ms" data-src="corp/words/ms.js?v=16"></template><template id="words-zh" data-src="corp/words/zh.js?v=16"></template>
+<script>flowWords();</script>
+<script defer src="corp/core/flows.js?v=16"></script>
+<script defer src="corp/core/alerts.js?v=16"></script>
+<script defer src="corp/core/ui.js?v=16"></script>
+<script defer src="corp/core/charts.js?v=16"></script>
+<script defer src="corp/core/docs.js?v=16"></script>
+<script defer src="corp/core/shell.js?v=16"></script>
+<script defer src="corp/data/brand-logo.js?v=16"></script>
+<script defer src="corp/data/light.js?v=16"></script>
+<script defer src="corp/modules/home.js?v=16"></script>
+<script defer src="corp/modules/marketing.js?v=16"></script>
+<script defer src="corp/modules/sales.js?v=16"></script>
+<script defer src="corp/modules/quotes.js?v=16"></script>
+<script defer src="corp/modules/operations.js?v=16"></script>
+<script defer src="corp/modules/stock.js?v=16"></script>
+<script defer src="corp/modules/hr.js?v=16"></script>
+<script defer src="corp/modules/pay.js?v=16"></script>
+<script defer src="corp/modules/finance.js?v=16"></script>
+<script defer src="corp/modules/money.js?v=16"></script>
+<script defer src="corp/modules/upload.js?v=16"></script>
+<script defer src="corp/modules/company.js?v=16"></script>
+<script defer src="corp/modules/assistant.js?v=16"></script>
+<script defer src="corp/modules/admin.js?v=16"></script>
+<script defer src="corp/start.js?v=16"></script>
 </body>
 </html>

@@ -47,9 +47,10 @@
     // the label and its value can be far apart (a PDF may give the labels as one block and the values as the next): look for the shape of the number,
     // 6-10 capitals and digits (at least one capital), a hyphen and four digits. A receipt number is only digits, so it never matches.
     if (/Invoice number/i.test(t)) {
-      const re = /(?<![A-Z0-9-])([A-Z0-9]{6,10})\s?-\s?(\d{4})(?![\d-])/g;
+      const re = /([A-Z0-9]{6,10})\s?-\s?(\d{4})(?![\d-])/g;
       let m;
-      while ((m = re.exec(t))) if (/[A-Z]/.test(m[1])) return m[1] + '-' + m[2];
+      // not the tail of a longer code (not a lookbehind: iPhones before iOS 16.4 then fail to load the whole file)
+      while ((m = re.exec(t))) if (m.index && /[A-Z0-9-]/.test(t[m.index - 1])) re.lastIndex = m.index + 1; else if (/[A-Z]/.test(m[1])) return m[1] + '-' + m[2];
     }
     return '';
   }
@@ -89,7 +90,7 @@
       || text.match(/\b((?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4})/)
       || text.match(/\b(\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4})/);
     // the ringgit amount: what the card was charged ("Charged RM93.39"), or a total billed in ringgit ("TOTAL MYR 148.65")
-    const charged = text.match(/Charged\s+RM\s*([\d,]+\.\d{2})/i) || text.match(/(?<![A-Za-z])(?:TOTAL|Amount paid|Total paid)\s*:?\s*-?\s*(?:MYR|RM)\s*([\d,]+\.\d{2})/i);
+    const charged = text.match(/Charged\s+RM\s*([\d,]+\.\d{2})/i) || text.match(/(?:^|[^A-Za-z])(?:TOTAL|Amount paid|Total paid)\s*:?\s*-?\s*(?:MYR|RM)\s*([\d,]+\.\d{2})/i);
     let merchant = '';
     const at = strs.findIndex((s, i) => i > 0 && /^@\w+/.test(s));
     if (at > 0) merchant = strs[at - 1];

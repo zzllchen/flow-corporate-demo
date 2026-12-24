@@ -138,7 +138,7 @@ Use an empty string for anything that is not on the card or cannot be read. Neve
   const photoUrl = (blob) => { const u = URL.createObjectURL(blob); S.urls.push(u); return u; };
   function download(name, type, body) {
     const a = doc.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);      // an iPhone first asks "download?", and the file must still be there when the answer comes
   }
   const field = (label, name, value, attrs, type) => `<label class="f">${label}<input type="${type || 'text'}" name="${name}" value="${esc(value)}" ${attrs || ''}></label>`;
   const msgBox = '<p class="note warn" id="cdMsg" role="status" hidden></p>';

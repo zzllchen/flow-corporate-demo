@@ -6,6 +6,14 @@
 (function (root) {
   'use strict';
   const own = (k) => /^flowcorp|^fc:/.test(String(k)), name = (k) => (own(k) ? String(k) : 'fc:' + k);
+  /* a browser that keeps nothing (all cookies blocked, storage switched off in an app's own browser): kept in memory until the page closes, so the demo runs
+     and does not report a full disk at every step */
+  ['localStorage', 'sessionStorage'].forEach((n) => {
+    try { root[n].getItem('flowcorp-probe'); } catch (e) {
+      const m = new Map(), mem = { getItem: (k) => (m.has(String(k)) ? m.get(String(k)) : null), setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: (k) => { m.delete(String(k)); }, clear: () => m.clear(), key: (i) => Array.from(m.keys())[i] || null, get length() { return m.size; } };
+      try { Object.defineProperty(root, n, { configurable: true, value: mem }); } catch (e2) { /* left as it is */ }
+    }
+  });
   try {
     const S = root.Storage && root.Storage.prototype;
     if (S && !S.__fc) {

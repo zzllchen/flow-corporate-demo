@@ -11,7 +11,7 @@
   function review(files) {
     const rows = [], st = { read: 0, of: files.length, busy: true }; let p = null;
     const look = () => rows.forEach((r, i) => { r.s = X.invoiceIn(r.v, rows.slice(0, i).filter((x) => !x.v.why).map((x) => x.v)); if (r.s.state !== 'ok') r.on = false; });
-    const chosen = () => rows.filter((r) => r.on && r.s.state === 'ok'), RANK = { fill: 0, not: 1, locked: 1, ok: 2, have: 3 };
+    const chosen = () => rows.filter((r) => r.on && r.s.state === 'ok'), ready = () => rows.some((r) => r.s.state === 'ok'), RANK = { fill: 0, not: 1, locked: 1, ok: 2, have: 3 };
     const put = (v, file) => { rows.push({ v: Object.assign({ missing: [], look: [], file }, v), on: true }); look(); };
     function change(r) {
       const v = r.v, vals = { cusId: r.s.cus ? r.s.cus.id : 'new', name: v.name || '', no: v.no || '', date: v.date || '', due: v.due || '', total: v.total };
@@ -25,9 +25,9 @@
       return h('div', { class: 'upl-row' + (ok ? '' : ' no') }, h('label', { class: 'upl-tick' }, mark), h('div', { class: 'upl-what' }, h('b', { raw: name }), h('small', {}, s.state === 'not' ? T(WHY[v.why]) + (v.name || v.no ? ` · ${v.file}` : '') : h('span', { raw: facts })), pill), v.total && s.state !== 'not' ? h('span', { class: 'upl-amt tnum', raw: rm(v.total) }) : null, off || ['credit', 'bill', 'statement'].includes(v.why) ? h('span', { class: 'upl-gap' }) : ui.btn('', { icon: 'edit', small: true, kind: 'plain', label: 'Change', onclick: () => change(r) }));
     }
     const foot = () => p && p.paint();
-    p = ui.panel({ title: () => (st.busy ? T('Reading {a} of {b}', { a: Math.min(st.read + 1, st.of), b: st.of }) : T('{n} invoices read', { n: rows.filter((r) => r.s.state !== 'not').length })), sub: () => (st.busy ? '' : T('{a} to add', { a: rm(sum(chosen(), (r) => r.v.total)) })), wide: true, live: false, hold: true, class: 'upl', onclose: () => { st.gone = true; },
+    p = ui.panel({ title: () => (st.busy ? T('Reading {a} of {b}', { a: Math.min(st.read + 1, st.of), b: st.of }) : st.of === 1 && rows.every((r) => r.s.state === 'not' && !['credit', 'bill', 'statement', 'other'].includes(r.v.why)) ? T('This file can\'t be read') : T('{n} invoices read', { n: rows.filter((r) => r.s.state !== 'not').length })), sub: () => (st.busy || !ready() ? '' : T('{a} to add', { a: rm(sum(chosen(), (r) => r.v.total)) })), wide: true, live: false, hold: true, class: 'upl', onclose: () => { st.gone = true; },
       body: () => [st.busy ? ui.bar(st.read / (st.of || 1)) : null, rows.length ? h('div', { class: 'upl-list' }, rows.slice().sort((a, b) => RANK[a.s.state] - RANK[b.s.state]).map(row)) : null],
-      foot: (api) => { const n = chosen().length; return [ui.btn('Cancel', { onclick: () => api.close() }), ui.btn(n === 1 ? T('Add 1 invoice') : T('Add {n} invoices', { n }), { kind: 'primary', icon: 'check', disabled: st.busy || !n, onclick: () => { const l = chosen().map((r) => Object.assign({}, r.v, { cusId: r.s.cus ? r.s.cus.id : '' })); ui.closeAll(); ui.undoable(n === 1 ? T('1 invoice added') : T('{n} invoices added', { n }), () => F.addInvoices(l)); } })]; } });
+      foot: (api) => { const n = chosen().length; return [ui.btn('Cancel', { onclick: () => api.close() }), !st.busy && !ready() ? null : ui.btn(n === 1 ? T('Add 1 invoice') : T('Add {n} invoices', { n }), { kind: 'primary', icon: 'check', disabled: st.busy || !n, onclick: () => { const l = chosen().map((r) => Object.assign({}, r.v, { cusId: r.s.cus ? r.s.cus.id : '' })); ui.closeAll(); ui.undoable(n === 1 ? T('1 invoice added') : T('{n} invoices added', { n }), () => F.addInvoices(l)); } })]; } });
     (async () => {
       for (const f of files) {
         if (st.gone) return; let got = { why: 'type', pages: [] }; if (isPdf(f)) got = await M.pdfPages(f, { max: 400 }); let l = [{ why: got.why }];
@@ -56,18 +56,23 @@
   }
 
   /* ---------- the two boxes ---------- */
+  // Android phones name a CSV in different ways and grey out what is not listed. Excel files are listed so readText can say what to do with them
+  const BANK = { accept: '.pdf,application/pdf,.csv,.txt,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel,text/plain,.xls,.xlsx' };
+  // a sample takes a moment to make on a slow phone: a second tap must not make a second one, and one that fails says so
+  let making = false;
+  const make = async (fn) => { if (making) return; making = true; try { await fn(); } catch (e) { console.warn('The sample could not be made', e); ui.toast('This file could not be opened', { tone: 'bad' }); } finally { making = false; } };
   function box(o) {
     const take = (l) => { if (l.length) o.take(l); }, inp = h('input', { type: 'file', accept: o.accept, multiple: o.many || null, 'aria-label': o.name, onchange: (e) => { const l = Array.from(e.target.files); e.target.value = ''; take(l); } });
-    const el = h('label', { class: 'fdrop upl-box', ondragover: (e) => { e.preventDefault(); el.classList.add('over'); }, ondragleave: () => el.classList.remove('over'), ondrop: (e) => { e.preventDefault(); el.classList.remove('over'); const l = Array.from(e.dataTransfer.files); if (l.length) take(l); else if (o.text) o.text(e.dataTransfer.getData('text')); } }, icon(o.icon), h('b', {}, o.name), h('span', {}, o.sub), inp); return el;
+    const el = h('label', { class: 'fdrop upl-box', tabindex: 0, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } }, ondragover: (e) => { e.preventDefault(); el.classList.add('over'); }, ondragleave: () => el.classList.remove('over'), ondrop: (e) => { e.preventDefault(); el.classList.remove('over'); const l = Array.from(e.dataTransfer.files); if (l.length) take(l); else if (o.text) o.text(e.dataTransfer.getData('text')); } }, icon(o.icon), h('b', {}, o.name), h('span', {}, o.sub), inp); return el;
   }
   function boxes(o) {
     const acc = (o || {}).acc || db.all('accounts')[0], inv = mayInv(), bank = mayBank() && acc, demo = db.settings().demo, area = h('textarea', { rows: 5, 'aria-label': 'Paste the statement', placeholder: '15/12/2026, IBG CREDIT STUDIO REKA, 23834.80' });
     return h('div', { class: 'stackv' },
-      h('div', { class: 'upl-boxes' }, inv ? box({ name: 'Invoices you sent', sub: 'PDF, one or many', icon: 'doc', accept: '.pdf,application/pdf', many: true, take: review }) : null, bank ? box({ name: 'Bank statement', sub: 'PDF or CSV', icon: 'bank', accept: '.pdf,application/pdf,.csv,.txt,text/csv,text/plain,.xlsx', take: (l) => M.readText(l[0]), text: (t) => M.takeStatement(t, 'pasted') }) : null),
+      h('div', { class: 'upl-boxes' }, inv ? box({ name: 'Invoices you sent', sub: 'PDF, one or many', icon: 'doc', accept: '.pdf,application/pdf', many: true, take: review }) : null, bank ? box({ name: 'Bank statement', sub: 'PDF or CSV', icon: 'bank', accept: BANK.accept, take: (l) => M.readText(l[0]), text: (t) => M.takeStatement(t, 'pasted') }) : null),
       demo ? h('div', { class: 'mon-try' }, h('div', { class: 'rowx' }, h('b', {}, 'No files at hand?'), ui.demo('Made-up papers from the sample company')), h('div', { class: 'rowx' },
-        ui.btn('Save the samples', { icon: 'download', kind: 'plain', onclick: (e) => ui.menu(e.currentTarget, [inv ? { name: 'Sample invoices', icon: 'doc', run: async () => { const f = await sampleInvoices(); ui.download(f.name, f); } } : null, bank ? { name: 'Sample statement', icon: 'bank', run: async () => { const f = await M.samplePdf(acc.id); ui.download(f.name, f); } } : null]) }),
-        inv ? ui.btn('Try sample invoices', { icon: 'doc', kind: 'tint', onclick: async () => review([await sampleInvoices()]) }) : null, bank ? ui.btn('Try the sample statement', { icon: 'bank', kind: 'tint', onclick: async () => M.readPdf(await M.samplePdf(acc.id)) }) : null)) : null,
-      bank ? h('details', { class: 'mon-pic' }, h('summary', {}, 'Paste the statement instead'), h('div', { class: 'stackv', style: { gap: '10px', paddingTop: '10px' } }, area, h('div', {}, ui.btn('Read it', { icon: 'check', onclick: () => M.takeStatement(area.value, 'pasted') })))) : null);
+        ui.btn('Save the samples', { icon: 'download', onclick: (e) => ui.menu(e.currentTarget, [inv ? { name: 'Sample invoices', icon: 'doc', run: () => make(async () => { const f = await sampleInvoices(); ui.download(f.name, f); }) } : null, bank ? { name: 'Sample statement', icon: 'bank', run: () => make(async () => { const f = await M.samplePdf(acc.id); ui.download(f.name, f); }) } : null]) }),
+        inv ? ui.btn('Try sample invoices', { icon: 'doc', kind: 'tint', onclick: () => make(async () => review([await sampleInvoices()])) }) : null, bank ? ui.btn('Try the sample statement', { icon: 'bank', kind: 'tint', onclick: () => make(async () => M.readPdf(await M.samplePdf(acc.id))) }) : null)) : null,
+      bank ? h('details', { class: 'mon-pic' }, h('summary', { style: { padding: '10px 0' } }, 'Paste the statement instead'), h('div', { class: 'stackv', style: { gap: '10px' } }, area, h('div', {}, ui.btn('Read it', { icon: 'check', onclick: () => M.takeStatement(area.value, 'pasted') })))) : null);
   }
   const open = (o) => ui.panel({ title: 'Upload files', wide: true, live: false, body: () => boxes(o) });
   // a file dropped beside a box must not replace the page

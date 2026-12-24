@@ -1,8 +1,8 @@
 {
-  "id": "./",
-  "name": "Flow – Expense Claims & Leave",
+  "id": "/flow-corporate-demo/",
+  "name": "Flow Corporate",
   "short_name": "WFC Flow",
-  "description": "Flow by WFC Systems: make your monthly expense claim and leave application, ready to send.",
+  "description": "Flow Corporate, developed by WFC: sales, operations, HR, finance and company work in one place.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

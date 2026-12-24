@@ -13,6 +13,8 @@
   const MONTH_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
   const pad = (n) => String(n).padStart(2, '0');
   const r2 = (n) => Math.round(n * 100) / 100;
+  // re.exec for a match that must not follow a `bad` character. Not written as a lookbehind: iPhones before iOS 16.4 then fail to load the whole file
+  const execAfter = (re, s, bad) => { let m; while ((m = re.exec(s)) && m.index && bad.test(s[m.index - 1])) re.lastIndex = m.index + 1; return m; };
 
   /* ---------- the text, cleaned: one entry per line ---------- */
   function linesOf(input) {
@@ -24,15 +26,15 @@
   }
 
   /* ---------- money: every amount with its currency and the words in front of it ---------- */
-  const CUR = [['MYR', /\b(?:RM|MYR)\b|ringgit/i], ['USD', /\bUSD\b|US\$|(?<![A-Z])\$/], ['SGD', /\bSGD\b|S\$/], ['EUR', /\bEUR\b|€/], ['GBP', /\bGBP\b|£/],
+  const CUR = [['MYR', /\b(?:RM|MYR)\b|ringgit/i], ['USD', /\bUSD\b|US\$|(?:^|[^A-Z])\$/], ['SGD', /\bSGD\b|S\$/], ['EUR', /\bEUR\b|€/], ['GBP', /\bGBP\b|£/],
     ['CNY', /\b(?:CNY|RMB)\b|元|¥/], ['THB', /\bTHB\b|฿/], ['IDR', /\b(?:IDR|Rp)\b/], ['JPY', /\bJPY\b/], ['AUD', /\bAUD\b|A\$/], ['HKD', /\bHKD\b|HK\$/]];
-  const AMOUNT = /(?<![\d.,])(-?)(\d{1,3}(?:[,\s]\d{3})+|\d+)[.,](\d{2})(?![\d])/g;
+  const AMOUNT = /(-?)(\d{1,3}(?:[,\s]\d{3})+|\d+)[.,](\d{2})(?![\d])/g;
   function moneyOf(lines) {
     const out = [];
     lines.forEach((line, li) => {
       AMOUNT.lastIndex = 0;
       let m;
-      while ((m = AMOUNT.exec(line))) {
+      while ((m = execAfter(AMOUNT, line, /[\d.,]/))) {
         if (/^\d{1,2}[.,]\d{2}$/.test(m[0]) && /\d{1,2}[.:]\d{2}\s*(?:am|pm|AM|PM)\b/.test(line.slice(m.index, m.index + 9))) continue;   // a time, 10.30 am
         if (/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(line.slice(Math.max(0, m.index - 3), m.index + m[0].length + 5))) continue;           // part of a date
         const value = parseFloat(m[2].replace(/[,\s]/g, '') + '.' + m[3]) * (m[1] ? -1 : 1);
@@ -113,16 +115,16 @@
     };
     lines.forEach((line, li) => {
       let m;
-      const num = /(?<!\d)(\d{1,4})([./-])(\d{1,2})\2(\d{2,4})(?!\d)/g;
-      while ((m = num.exec(line))) {
+      const num = /(\d{1,4})([./-])(\d{1,2})\2(\d{2,4})(?!\d)/g;
+      while ((m = execAfter(num, line, /\d/))) {
         const a = +m[1], b = +m[3], c = +m[4];
         if (m[1].length === 4) add(li, c, b, a, false, m[0], m.index);                                     // 2026-11-22
         else if (a > 12 && b <= 12) add(li, a, b, c, false, m[0], m.index);                                 // 22/11/2026
         else if (b > 12 && a <= 12) add(li, b, a, c, false, m[0], m.index);                                 // 11/22/2026 (US)
         else add(li, a, b, c, a !== b, m[0], m.index);                                                      // 03/04/2026: day first, but it could be either
       }
-      const long1 = new RegExp(`(?<![A-Za-z])(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+(${MONTH_RE})[a-z]*\\.?[\\s,-]+(\\d{2,4})\\b`, 'gi');
-      while ((m = long1.exec(line))) add(li, +m[1], MONTHS[m[2].toLowerCase()], +m[3], false, m[0], m.index);
+      const long1 = new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+(${MONTH_RE})[a-z]*\\.?[\\s,-]+(\\d{2,4})\\b`, 'gi');
+      while ((m = execAfter(long1, line, /[A-Za-z]/))) add(li, +m[1], MONTHS[m[2].toLowerCase()], +m[3], false, m[0], m.index);
       const long2 = new RegExp(`\\b(${MONTH_RE})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'gi');
       while ((m = long2.exec(line))) add(li, +m[2], MONTHS[m[1].toLowerCase()], +m[3], false, m[0], m.index);
       const cn = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g;

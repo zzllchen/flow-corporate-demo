@@ -24,17 +24,17 @@
   const word = (t) => (t === 'Open' && FC.lang() !== 'en' ? T('Open (status)') : t);      // "Open" on a button is something to do, on a label or a filter it means not finished yet: two words in Malay and Chinese
   const pill = (text, tone) => h('span', { class: 'pill ' + (tone || toneOf(text)) }, word(text));
   const tag = (text, ic) => h('span', { class: 'ftag' }, ic ? icon(ic) : null, text);
-  const demo = (why) => h('span', { class: 'ftag demo', title: why || 'Shown for the demo. It needs setting up before real use.' }, 'Demo only');
+  function demo(why) { const t = why || 'Shown for the demo. It needs setting up before real use.'; return h('button', { type: 'button', class: 'ftag demo', title: t, onclick: (e) => { e.stopPropagation(); toast(t, { icon: 'info' }); } }, 'Demo only'); }      // a button: a finger and the keyboard can ask why too
   const aiTag = (text) => h('span', { class: 'ftag ai' }, icon('spark'), text || 'Flow AI');
 
-  const HUES = ['#1f4ad8', '#0f8f86', '#b45309', '#7c3aed', '#be3d6b', '#0369a1', '#4d7c0f', '#9a3412', '#4338ca', '#0f766e'];
+  const HUES = ['#0b5cbf', '#0f8f86', '#b45309', '#7c3aed', '#be3d6b', '#0369a1', '#4d7c0f', '#9a3412', '#4338ca', '#0f766e'];
   const hue = (s) => HUES[Array.from(String(s)).reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
-  const initials = (n) => String(n || '?').replace(/\b(bin|binti|a\/l|a\/p|sdn|bhd|encik|puan)\b\.?/gi, ' ').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const initials = (n) => String(n || '?').replace(/\b(bin|binti|a\/l|a\/p|sdn|bhd|encik|puan)\b\.?/gi, ' ').split(/[\s-]+/).map((w) => (w.match(/[\p{L}\p{N}]/u) || [''])[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || '?';      // the first letter or number of a word: never a bracket or half an emoji
   function avatar(who, size) {
-    const e = typeof who === 'string' && db.ready() ? db.get('employees', who) : who && who.name ? who : null, n = e ? e.name : String(who || '?');
+    const e = typeof who === 'string' && db.ready() ? db.get('employees', who) : who && who.name ? who : null, n = e ? e.name : typeof who === 'object' ? '?' : String(who || '?');
     return h('span', { class: 'av' + (size ? ' ' + size : ''), style: { '--c': hue(n) }, 'data-name': n, 'aria-hidden': 'true' }, h('i', { raw: initials(n) }));
   }
-  const person = (id, sub) => { const e = db.get('employees', id); return h('span', { class: 'who' }, avatar(id, 'sm'), h('span', {}, h('b', { raw: e ? e.short || e.name : '—' }), sub ? h('small', {}, sub) : null)); };
+  const person = (id, sub) => { const e = db.get('employees', id); return h('span', { class: 'who' }, e ? avatar(id, 'sm') : null, h('span', {}, h('b', { raw: e ? e.short || e.name : '—' }), sub ? h('small', {}, sub) : null)); };
   const people = (ids) => h('span', { class: 'avs' }, ids.slice(0, 4).map((i) => avatar(i, 'sm')), ids.length > 4 ? h('span', { class: 'av sm more' }, `+${ids.length - 4}`) : null);
 
   function card(title, o, ...body) {
@@ -68,7 +68,9 @@
 
   /* choose one of a few */
   function segments(opts, value, onpick, label) {
-    return h('div', { class: 'seg', role: 'group', 'aria-label': label || 'View' }, opts.map((o) => { const v = o.id !== undefined ? o.id : o; return h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), title: o.title, onclick: () => onpick(v) }, o.icon ? icon(o.icon) : null, o.name !== undefined ? (o.name ? h('span', {}, word(o.name)) : null) : h('span', {}, String(o)), o.count != null ? h('b', {}, String(o.count)) : null); }));
+    const el = h('div', { class: 'seg', role: 'group', 'aria-label': label || 'View' }, opts.map((o) => { const v = o.id !== undefined ? o.id : o; return h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), title: o.title, onclick: () => onpick(v) }, o.icon ? icon(o.icon) : null, o.name !== undefined ? (o.name ? h('span', {}, word(o.name)) : null) : h('span', {}, String(o)), o.count != null ? h('b', {}, String(o.count)) : null); }));
+    setTimeout(() => { const on = el.querySelector('.on'); if (!on || el.scrollWidth <= el.clientWidth + 1 || on.offsetLeft - el.offsetLeft + on.offsetWidth <= el.clientWidth - 24) return; const x = (b) => b.offsetLeft - el.offsetLeft, mid = x(on) - (el.clientWidth - on.offsetWidth) / 2, end = x(on) + on.offsetWidth - el.clientWidth, all = Array.from(el.children), first = all.filter((b) => x(b) <= mid && x(b) >= end).pop() || all.find((b) => x(b) >= mid); el.scrollLeft = first && first !== all[0] ? x(first) - 2 : 0; }, 0);      // on a phone the strip slides: the chosen one stays in sight
+    return el;
   }
 
   /* what a page remembers while the app is open (chosen filter, search words) */
@@ -77,7 +79,8 @@
 
   /* ---------- table: sorts, searches, filters; turns into cards on a phone ----------
      cols: { label, key | get (value for sorting and search), cell (what is drawn), right, width, main (title on a phone), meta (second line on a phone), amount (right side on a phone), badge, hide: 'm' (tablet) } */
-  const wide = (t) => (t ? FC.clamp(Array.from(T(t)).reduce((n, c) => n + (c > '\u2e80' ? 14 : 7.2), 6), 60, 232) + 'px' : null);      // the search box is as wide as the words in it
+  /* the search box is as wide as the words in it and the little cross that clears it (a touch screen shows them larger, theme.css). On a phone it takes the room that is there */
+  const wide = (t) => { if (!t || narrow()) return null; const px = root.matchMedia('(pointer: coarse)').matches ? 16 : 13.8; return Math.round(FC.clamp(Array.from(T(t)).reduce((n, c) => n + px * (c > '\u2e80' ? 1.02 : 0.525), 24), 60, px * 18.2)) + 'px'; };
   const ROWS = 10;                                      // no list shows more than ten lines at once (owner, 21 December 2026); Show more opens the next ten
   function table(o) {
     const top10 = Math.min(ROWS, o.pageSize || ROWS), st = state('tbl:' + o.id, { q: '', f: o.filter || 'all', sort: o.sort == null ? -1 : o.sort, dir: o.dir || 1, n: top10 });
@@ -98,6 +101,8 @@
       const list = rows(), part = list.slice(0, st.n);
       body.textContent = '';
       if (!list.length) {
+        /* the page chose this filter itself (open tasks, my customers): nobody searched, so nothing "matches" would be the wrong words */
+        if (o.rows.length && !st.q && st.f !== 'all' && st.f === o.filter) { body.append(empty({ icon: 'check', title: 'Nothing here', action: btn('Show all', { small: true, onclick: () => { st.f = 'all'; bars(); paint(); } }) })); return; }
         body.append(o.rows.length ? empty({ icon: 'search', title: 'Nothing matches', text: 'Try another word or filter.', action: btn('Clear', { small: true, onclick: () => { st.q = ''; st.f = 'all'; bars(); paint(); } }) }) : empty(o.empty || { title: 'Nothing here yet' }));
         return;
       }
@@ -133,33 +138,66 @@
 
   /* ---------- side panel (a sheet from the bottom on a phone) ---------- */
   const stack = [];
+  /* what is drawn again keeps the place of somebody who works with the keyboard: remembers what has the focus and gives it back when the drawing took it away */
+  function place(box) {
+    const a = doc.activeElement; if (!a || a === doc.body || !box.contains(a)) return null;
+    const text = a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|range|button|file|color)$/.test(a.type)); if (text && root.matchMedia('(pointer: coarse)').matches) return null;
+    try { if (!a.matches(':focus-visible')) return null; } catch (e) { return null; }
+    const say = (e) => e.getAttribute('aria-label') || (/^(SELECT|INPUT|TEXTAREA)$/.test(e.tagName) ? e.name || e.id || e.getAttribute('placeholder') : (e.textContent || '').trim().slice(0, 60)) || '';
+    const all = () => Array.from(box.querySelectorAll('button, a[href], select, input, textarea, summary, [tabindex]')).filter((e) => e.tagName === a.tagName), name = say(a), l = all(), n = l.indexOf(a), k = l.filter((e) => say(e) === name).indexOf(a);
+    return () => { const now = doc.activeElement; if (now && now !== doc.body && now.tagName !== 'DIALOG') return; const m = all(), t = m.filter((e) => say(e) === name)[k] || m[n]; if (!t) return; t.focus({ preventScroll: true }); if (text) try { t.setSelectionRange(t.value.length, t.value.length); } catch (e) { /* a date or number box has no caret */ } };
+  }
+
   function panel(o) {                                   // { title, sub, body: (api) => node | [], foot: (api) => node | [], wide, center, onclose, class, live }
     const d = h('dialog', { class: 'fpanel' + (o.wide ? ' wide' : '') + (o.center ? ' center' : '') + (o.class ? ' ' + o.class : '') });
     const titleEl = h('div', { class: 'ph-t' }), bodyEl = h('div', { class: 'pbody' }), footEl = h('div', { class: 'pfoot' });
-    const api = { el: d, close, paint, body: bodyEl };
+    const api = { el: d, close, paint, body: bodyEl, live: o.live !== false }, back = place(doc.body);
     function paint() {
-      const top = bodyEl.scrollTop;
+      const top = bodyEl.scrollTop, keep = place(d);
       const t = typeof o.title === 'function' ? o.title() : o.title, sub = typeof o.sub === 'function' ? o.sub() : o.sub;
       titleEl.textContent = ''; titleEl.append(...[t && t.nodeType ? t : h('h2', {}, t || ''), sub ? (sub.nodeType ? sub : h('p', {}, sub)) : null].filter(Boolean));
       if (typeof t === 'string') d.setAttribute('aria-label', T(t));
       const b = [].concat(o.body(api)).flat().filter(Boolean); bodyEl.textContent = ''; bodyEl.append(...b);
       const f = o.foot ? [].concat(o.foot(api)).flat().filter(Boolean) : []; footEl.textContent = ''; footEl.append(...f); footEl.hidden = !f.length;
-      bodyEl.scrollTop = top;
+      bodyEl.scrollTop = top; if (keep) keep();
     }
     let off = null, done = false;
-    function close(v) { if (done) return; done = true; if (off) off(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); d.classList.add('out'); setTimeout(() => { if (toastBox && d.contains(toastBox)) { (stack.length ? stack[stack.length - 1].el : doc.body).append(toastBox); lift(); } d.close(); d.remove(); }, 170); if (o.onclose) o.onclose(v); }
+    d.addEventListener('click', (e) => { if (done && !(e.target.closest && e.target.closest('.toasts'))) { e.preventDefault(); e.stopPropagation(); } }, true);      // while the panel slides away its buttons are dead: a second tap on Save must not save twice
+    function close(v) { if (done) return; done = true; if (menuOff) menuOff(); if (off) off(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); d.classList.add('out'); setTimeout(() => { if (toastBox && d.contains(toastBox)) { (stack.length ? stack[stack.length - 1].el : doc.body).append(toastBox); lift(); } d.close(); d.remove(); if (back) back(); }, 170); if (o.onclose) o.onclose(v); }
     d.append(h('div', { class: 'pin' }, h('header', { class: 'phd' }, titleEl, o.tools ? h('div', { class: 'ph-x' }, o.tools) : null, btn('', { icon: 'x', kind: 'plain', label: 'Close', onclick: () => close() })), bodyEl, footEl));
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+    d.addEventListener('close', () => close());                 // the back gesture of an Android phone can shut a panel without asking: it still has to leave the list and tell its owner
     let downOn = null;
     d.addEventListener('pointerdown', (e) => { downOn = e.target; });
     d.addEventListener('click', (e) => { if (e.target === d && downOn === d && !o.hold) close(); });
     doc.body.append(d); paint(); d.showModal(); stack.push(api); if (toastBox && toastBox.childNodes.length) { d.append(toastBox); lift(); }      // a message with Undo stays in reach when a panel opens right after it
     titleEl.setAttribute('tabindex', '-1');
     const auto = bodyEl.querySelector('[autofocus]'); if (auto && !narrow()) auto.focus(); else titleEl.focus({ preventScroll: true });
+    fitKeys();
     if (o.live !== false) off = FC.on('change', () => { if (!done) paint(); });
     return api;
   }
-  const closeAll = () => stack.slice().forEach((p) => p.close());
+  let menuOff = null;                                          // takes the open little menu away
+  const closeAll = () => { if (menuOff) menuOff(); stack.slice().forEach((p) => p.close()); };
+
+  /* a phone's keyboard covers the bottom of the page without making the page smaller: an open panel, the search list and the messages move into the part still seen */
+  const vv = root.visualViewport;
+  function fitKeys(bring) {
+    if (!vv) return;
+    const full = Math.max(root.innerHeight, doc.documentElement.clientHeight), on = vv.scale < 1.05 && full - vv.height > 120;      // not when somebody has only zoomed in
+    const top = on ? vv.offsetTop + 'px' : '', under = on ? Math.max(0, full - vv.offsetTop - vv.height) + 'px' : '', high = on ? vv.height + 'px' : '';
+    stack.forEach(({ el: d }) => {
+      Object.assign(d.style, { top, bottom: under, maxHeight: high, height: on && !narrow() && !d.classList.contains('center') ? high : '' });
+      if (d.firstChild) d.firstChild.style.maxHeight = high;
+      const a = doc.activeElement; if (on && bring === true && a && a !== d && d.contains(a) && a.matches('input, textarea, select')) a.scrollIntoView({ block: 'nearest' });
+    });
+    const c = doc.querySelector('dialog.cmd');
+    if (c) { c.style.top = top; c.style.marginTop = on ? '8px' : ''; const l = c.querySelector('.cmdlist'); if (l) l.style.maxHeight = on ? Math.max(96, vv.offsetTop + vv.height - l.getBoundingClientRect().top - 8) + 'px' : ''; }
+    if (toastBox) toastBox.style.marginBottom = under;
+  }
+  if (vv) { vv.addEventListener('resize', () => fitKeys(true)); vv.addEventListener('scroll', () => fitKeys()); }
+  /* a phone turned on its side: a list inside an open panel changes between a table and cards, as the pages do */
+  root.matchMedia('(max-width: 760px)').addEventListener('change', () => { stack.forEach((p) => { if (p.live) p.paint(); }); fitKeys(); });
 
   function confirm(title, o) {
     const p = o || {};
@@ -180,34 +218,54 @@
     const gone = () => { el.classList.add('out'); setTimeout(() => el.remove(), 200); };
     if (p.undo) toastBox.querySelectorAll('.toast.undo').forEach((x) => x.remove());      // only the last step can be put back: an older Undo would silently take the newer step back too
     toastBox.append(el); while (toastBox.childNodes.length > 3) toastBox.firstChild.remove();
-    lift();
+    lift(); fitKeys();
     setTimeout(gone, p.ms || (p.action ? 7000 : 3800));
   }
   function undoable(text, fn) { const before = db.snapshot(); const r = db.batch(fn); toast(text, { undo: true, action: { label: 'Undo', run: () => { db.restore(before); toast('Put back as it was', { icon: 'refresh' }); } } }); return r; }
 
   /* ---------- little menu under a button ---------- */
   function menu(anchor, items, o) {                     // o.two: a long list, in two columns without the small lines
+    if (menuOff) menuOff();
     doc.querySelectorAll('.fmenu').forEach((m) => m.remove());
     const m = h('div', { class: 'fmenu' + (o && o.two ? ' two' : ''), role: 'menu' }, items.filter((i) => i && !shut(i.go)).map((i) => (i === '-' ? h('div', { class: 'msep' }) : i.head ? h('div', { class: 'mhead' }, i.head) : h('button', { type: 'button', role: 'menuitem', class: i.danger ? 'danger' : i.on ? 'on' : '', onclick: () => { gone(); if (i.go) FC.go(i.go); else i.run(); } }, i.icon ? icon(i.icon) : i.node || null, h('span', {}, i.raw ? raw(i.raw) : i.name, i.sub ? h('small', {}, i.sub) : null), i.on ? icon('check', 'tick') : null))));
     const host = anchor.closest('dialog') || doc.body; host.append(m);
-    const a = anchor.getBoundingClientRect(), w = m.offsetWidth, ht = m.offsetHeight;
-    m.style.left = FC.clamp(a.left + w > root.innerWidth - 8 ? a.right - w : a.left, 8, root.innerWidth - w - 8) + 'px';
-    m.style.top = (a.bottom + ht + 8 > root.innerHeight && a.top - ht - 6 > 0 ? a.top - ht - 6 : Math.max(8, Math.min(a.bottom + 6, root.innerHeight - ht - 8))) + 'px';
-    const gone = () => { m.remove(); doc.removeEventListener('pointerdown', out, true); doc.removeEventListener('keydown', esc, true); };
+    /* always inside what is really seen (zoom, keyboard, a button that is half scrolled away); placed again when the phone is turned */
+    const place = () => {
+      const x = vv ? vv.offsetLeft : 0, y = vv ? vv.offsetTop : 0, W = vv ? vv.width : root.innerWidth, H = vv ? vv.height : root.innerHeight;
+      m.style.maxHeight = Math.max(120, H - 16) + 'px';
+      const a = anchor.getBoundingClientRect(), w = m.offsetWidth, ht = m.offsetHeight;
+      m.style.left = Math.max(x + 8, Math.min(a.left + w > x + W - 8 ? a.right - w : a.left, x + W - w - 8)) + 'px';
+      m.style.top = Math.max(y + 8, Math.min(a.bottom + ht + 8 > y + H && a.top - ht - 6 >= y + 8 ? a.top - ht - 6 : a.bottom + 6, y + H - ht - 8)) + 'px';
+    };
+    const turned = () => { if (anchor.isConnected) place(); else gone(); };
+    const gone = () => { m.remove(); menuOff = null; doc.removeEventListener('pointerdown', out, true); doc.removeEventListener('keydown', esc, true); root.removeEventListener('resize', turned); if (vv) vv.removeEventListener('resize', turned); };
+    place(); menuOff = gone; root.addEventListener('resize', turned); if (vv) vv.addEventListener('resize', turned);
     const out = (e) => { if (!m.contains(e.target)) gone(); };
     const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); gone(); anchor.focus(); } if (e.key === 'Tab') { e.preventDefault(); gone(); anchor.focus(); } if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const b = Array.from(m.querySelectorAll('button')), i = b.indexOf(doc.activeElement); b[(i + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus(); } };
-    setTimeout(() => { doc.addEventListener('pointerdown', out, true); doc.addEventListener('keydown', esc, true); }, 0);
+    setTimeout(() => { if (menuOff !== gone) return; doc.addEventListener('pointerdown', out, true); doc.addEventListener('keydown', esc, true); }, 0);
     const f = m.querySelector('button'); if (f) f.focus({ preventScroll: true });
   }
 
   /* ---------- forms ----------
-     fields: { k, label, type: text|area|number|money|date|time|month|select|person|people|chips|check|email|tel|custom|head, options, need, hint, span, show(values), ph } */
+     fields: { k, label, type: text|area|number|money|date|time|month|select|person|people|chips|check|email|tel|custom|head, options, need, test(value, values), wrong: what to say when the test fails, hint, span, show(values), ph } */
+  const PICKED = ['select', 'person', 'people', 'chips'], WRONG = { date: 'Check the date', money: 'Check the amount', number: 'Check the number' };
   function form(fields, values, o) {
     const v = Object.assign({}, values), p = o || {}, refs = {};
     const el = h('div', { class: 'fform' + (p.one ? ' one' : '') });
     const opts = (f) => (typeof f.options === 'function' ? f.options(v) : f.options || []).map((x) => (x && x.id !== undefined ? x : { id: x, name: String(x) }));
     const shows = () => fields.forEach((x) => { const r = refs[x.k || x.label]; if (x.show && r) r.wrap.hidden = !x.show(v); });
-    const changed = (f) => { if (f.onchange) f.onchange(v, api); shows(); if (p.onchange) p.onchange(v, api); };
+    /* what is wrong with a box, in a few words ('' when it is fine), and the line under the box that says so */
+    const wrong = (f) => { if (!f.k || !refs[f.k] || (f.show && !f.show(v))) return ''; const x = v[f.k]; if (f.need && (x == null || x === '' || (Array.isArray(x) && !x.length))) return PICKED.includes(f.type) ? 'Choose one' : 'Fill this in'; return f.test && x !== '' && x != null && !f.test(x, v) ? f.wrong || WRONG[f.type] || 'Check this' : ''; };
+    function mark(f, say) {
+      const w = refs[f.k].wrap, box = w.querySelector('input, select, textarea, [role=group]'), old = w.querySelector(':scope > .ferr'), native = box && !box.matches('[role=group]');
+      w.classList.toggle('bad', !!say); if (old) old.remove();
+      if (box) { if (native) { if (say) box.setAttribute('aria-invalid', 'true'); else box.removeAttribute('aria-invalid'); } box.removeAttribute('aria-describedby'); }
+      if (!say) return;
+      const id = 'e' + Math.random().toString(36).slice(2, 8); w.insertBefore(h('small', { class: 'ferr', id }, icon('warn'), h('span', {}, say)), w.querySelector(':scope > .hint')); if (box) box.setAttribute('aria-describedby', id);
+    }
+    const isBad = (r) => r && r.field.k && r.wrap.querySelector(':scope > .ferr');
+    const changed = (f) => { if (f.onchange) f.onchange(v, api); shows(); if (p.onchange) p.onchange(v, api); fields.forEach((x) => { if (isBad(refs[x.k])) mark(x, wrong(x)); }); };      // a line goes away the moment its box is right
+    const remake = (k) => { const r = refs[k]; if (!r) return; const was = isBad(r), old = r.wrap; old.replaceWith(make(r.field)); if (was) mark(r.field, wrong(r.field)); };
     const staff = () => db.where('employees', (e) => e.status !== 'Left');
     function make(f) {
       if (f.type === 'head') { const w = h('div', { class: 'fhead' }, h('h4', {}, f.label), f.hint ? h('p', {}, f.hint) : null); refs[f.label] = { wrap: w, field: f }; return w; }
@@ -228,9 +286,10 @@
         inp = h('div', { class: 'fpick', role: 'group' }, opts(f).map((x) => h('button', { type: 'button', class: v[f.k] === x.id ? 'on' : '', 'aria-pressed': String(v[f.k] === x.id), onclick: (e) => { inp.querySelectorAll('button').forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }); e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); upd(x.id); } }, x.icon ? icon(x.icon) : null, x.name)));
       } else {
         const money = f.type === 'money', numeric = money || f.type === 'number';
-        inp = h('input', { id, type: numeric ? 'number' : f.type || 'text', step: f.step || (money ? '0.01' : numeric ? 'any' : null), min: f.min, max: f.max, inputmode: numeric ? 'decimal' : null, placeholder: f.ph || '', autocomplete: 'off', list: f.list ? id + 'l' : null, oninput: (e) => upd(numeric ? (e.target.value === '' ? null : +e.target.value) : e.target.value) });
+        inp = h('input', { id, type: numeric ? 'number' : f.type || 'text', step: f.step || (money ? '0.01' : numeric ? 'any' : null), min: f.min, max: f.max, inputmode: numeric ? 'decimal' : f.keys || null, placeholder: f.ph || '', autocomplete: 'off', list: f.list ? id + 'l' : null, oninput: (e) => upd(numeric ? (e.target.value === '' ? null : +e.target.value) : e.target.value) });
         inp.value = v[f.k] == null ? '' : v[f.k];
         if (f.auto) inp.setAttribute('autofocus', '');
+        if (f.type === 'date') { const el = inp, dry = () => el.classList.toggle('nodate', !el.value); el.dataset.ph = T('Pick a date'); dry(); el.addEventListener('input', dry); el.addEventListener('change', dry); }
         if (f.list) inp = h('span', { class: 'fwraps' }, inp, h('datalist', { id: id + 'l' }, f.list().map((x) => h('option', { value: x }))));
         if (money) inp = h('span', { class: 'frm' }, h('i', { raw: 'RM' }), inp);
       }
@@ -242,12 +301,12 @@
     }
     const api = {
       el, values: v,
-      set(k, x) { v[k] = x; const r = refs[k]; if (!r) return; const old = r.wrap; old.replaceWith(make(r.field)); },
-      redraw(k) { const r = refs[k]; if (r) { const old = r.wrap; old.replaceWith(make(r.field)); } },
+      set(k, x) { v[k] = x; remake(k); },
+      redraw(k) { remake(k); },
       check() {
         let ok = true;
-        fields.forEach((f) => { if (!f.k || !refs[f.k] || (f.show && !f.show(v))) return; const x = v[f.k], bad = (f.need && (x == null || x === '' || (Array.isArray(x) && !x.length))) || (f.test && x !== '' && x != null && !f.test(x, v)); refs[f.k].wrap.classList.toggle('bad', !!bad); if (bad && ok) { const i = refs[f.k].wrap.querySelector('input, select, textarea, button'); if (i) i.focus(); ok = false; } });
-        if (!ok) toast('Please fill in the boxes marked in red', { tone: 'bad' });
+        fields.forEach((f) => { if (!f.k || !refs[f.k]) return; const say = wrong(f); mark(f, say); if (say && ok) { const w = refs[f.k].wrap, i = w.querySelector('input, select, textarea') || w.querySelector('button'); if (i) i.focus({ preventScroll: true }); w.scrollIntoView({ block: 'center' }); ok = false; } });
+        if (!ok) toast('Please check the marked boxes', { tone: 'bad' });
         return ok;
       },
     };
@@ -255,8 +314,11 @@
     return api;
   }
   function formPanel(o) {                               // { title, sub, fields, values, save, onsave(values) -> false keeps it open, wide, intro, extra, danger }
-    const f = form(o.fields, o.values || {}, { onchange: o.onchange, one: o.one });
-    const p = panel({ title: o.title, sub: o.sub, wide: o.wide, live: false, hold: true, body: () => [o.intro || null, f.el, o.extra ? o.extra(f) : null], foot: (api) => [o.danger ? btn(o.danger.name, { kind: 'plain', class: 'dangerlink', onclick: () => { api.close(); o.danger.run(); } }) : null, btn('Cancel', { onclick: () => api.close() }), btn(o.save || 'Save', { kind: 'primary', icon: o.saveIcon, onclick: () => { if (!f.check()) return; const r = o.onsave(f.values, api); if (r !== false) api.close(); } })] });
+    const f = form(o.fields, o.values || {}, { onchange: o.onchange, one: o.one }), was = JSON.stringify(f.values); let meant = false, now = null;
+    const leave = (api) => { meant = true; api.close(); };
+    // shut by the X, Escape or the phone's back key with something typed: it can be opened again as it was
+    const again = () => { if (!meant && JSON.stringify(f.values) !== was) toast('Closed without saving', { action: { label: 'Open it again', run: show } }); };
+    const show = () => (now = panel({ onclose: again, title: o.title, sub: o.sub, wide: o.wide, live: false, hold: true, body: () => [o.intro || null, f.el, o.extra ? o.extra(f) : null], foot: (api) => [o.danger ? btn(o.danger.name, { kind: 'plain', class: 'dangerlink', onclick: () => { leave(api); o.danger.run(); } }) : null, btn('Cancel', { onclick: () => leave(api) }), btn(o.save || 'Save', { kind: 'primary', icon: o.saveIcon, onclick: () => { if (!f.check()) return; let r = false; meant = true; /* a save may close every panel itself */ try { r = o.onsave(f.values, api); } finally { if (r === false) meant = false; } if (r !== false) leave(api); } })] })), p = Object.assign({}, show(), { close: () => leave(now) });      // close(): the caller is done with the form, also after it was opened again
     p.form = f;
     return p;
   }
@@ -277,6 +339,7 @@
     function drag(k, x) {
       let sx = 0, sy = 0, ghost = null, over = null, timer = 0, pid = null;
       const start = (e) => {
+        el.style.scrollSnapType = 'none';      // snapping would pull back every small step towards a column off the screen
         ghost = k.cloneNode(true); ghost.classList.add('ghost'); ghost.style.width = k.offsetWidth + 'px'; doc.body.append(ghost); k.classList.add('lift'); k.dragged = true;
         try { k.setPointerCapture(pid); } catch (err) { /* pointer already gone */ }
         move(e);
@@ -291,7 +354,7 @@
       const onmove = (e) => { const far = Math.hypot(e.clientX - sx, e.clientY - sy); if (ghost) { e.preventDefault(); move(e); } else if (e.pointerType === 'mouse' && far > 6) start(e); else if (e.pointerType !== 'mouse' && far > 8) clearTimeout(timer); };
       const end = (drop) => {
         clearTimeout(timer); k.removeEventListener('pointermove', onmove); if (!ghost) return;
-        ghost.remove(); ghost = null; k.classList.remove('lift');
+        ghost.remove(); ghost = null; k.classList.remove('lift'); el.style.scrollSnapType = '';
         const to = over && over.querySelector('.blist').dataset.col; if (over) over.classList.remove('over'); over = null;
         setTimeout(() => { k.dragged = false; }, 50);
         if (drop && to && to !== o.col(x)) o.onmove(x, to);
@@ -300,6 +363,7 @@
       k.addEventListener('pointerup', () => end(true)); k.addEventListener('pointercancel', () => end(false));
       k.addEventListener('touchmove', (e) => { if (ghost) e.preventDefault(); }, { passive: false });
       k.addEventListener('dragstart', (e) => e.preventDefault());
+      k.addEventListener('contextmenu', (e) => { if (ghost) e.preventDefault(); });      // Android's long press must not open a menu over the card being carried
     }
     return el;
   }
@@ -309,12 +373,12 @@
   const historyOf = (ref) => { const l = db.history(ref).slice(0, 12); return l.length ? timeline(l.map((x) => ({ icon: x.ai ? 'spark' : x.kind === 'approval' ? 'check' : 'clock', title: T(x.text, x.vars), when: `${FC.emp(x.by) || 'Flow'} · ${FC.ago(x.at)}` }))) : null; };
 
   /* files made on this device */
-  function download(name, data, type) { const b = data instanceof Blob ? data : new Blob([data], { type: type || 'text/plain' }); const a = h('a', { href: URL.createObjectURL(b), download: name }); doc.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  function download(name, data, type) { const b = data instanceof Blob ? data : new Blob([data], { type: type || 'text/plain' }); const a = h('a', { href: URL.createObjectURL(b), download: name }); doc.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }      // an iPhone asks "Download?" first: the file must still be there when the answer comes
   const csv = (rows) => '﻿' + rows.map((r) => r.map((c) => { let t = String(c == null ? '' : c); if (/^[=+\-@\t\r\n＝＋－＠]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t; return /[",;\t\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }).join(',')).join('\r\n');       // a cell that starts with = + - @ or a tab could run as a formula in Excel: made plain text
   const saveCsv = (name, rows) => { download(name + '.csv', csv(rows), 'text/csv;charset=utf-8'); toast('Saved to your Downloads'); };
-  async function copy(text, done) { try { await root.navigator.clipboard.writeText(text); } catch (e) { const t = h('textarea', { class: 'offscreen' }); t.value = text; (stack.length ? stack[stack.length - 1].el : doc.body).append(t); t.select(); doc.execCommand('copy'); t.remove(); } toast(done || 'Copied'); }
+  async function copy(text, done) { try { await root.navigator.clipboard.writeText(text); } catch (e) { const t = h('textarea', { class: 'offscreen', readonly: true }); t.value = text; (stack.length ? stack[stack.length - 1].el : doc.body).append(t); t.focus({ preventScroll: true }); t.select(); t.setSelectionRange(0, t.value.length); doc.execCommand('copy'); t.remove(); } toast(done || 'Copied'); }
   const wa = (phone, text) => { const n = (db.settings().demo ? '' : String(phone || '')).replace(/\D/g, '').replace(/^0/, '60'); root.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); };
   const mail = (to, subject, body) => root.open(`mailto:${db.settings().demo ? '' : encodeURIComponent(String(to || '').trim()).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`);      // the address is encoded, so an imported one can't add a hidden receiver
 
-  Object.assign(FC, { narrow, ui: { btn, linkBtn, word, pill, toneOf, tag, demo, aiTag, avatar, person, people, card, note, empty, kv, bar, raw, page, kpis, segments, state, forget, table, setFilter, panel, closeAll, confirm, toast, undoable, menu, form, formPanel, board, timeline, historyOf, download, csv, saveCsv, copy, wa, mail, hue, initials, stack } });
+  Object.assign(FC, { narrow, ui: { place, btn, linkBtn, word, pill, toneOf, tag, demo, aiTag, avatar, person, people, card, note, empty, kv, bar, raw, page, kpis, segments, state, forget, table, setFilter, panel, closeAll, confirm, toast, undoable, menu, form, formPanel, board, timeline, historyOf, download, csv, saveCsv, copy, wa, mail, hue, initials, stack } });
 })(window);

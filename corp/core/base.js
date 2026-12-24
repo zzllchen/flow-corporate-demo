@@ -65,9 +65,13 @@
   const norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 
   /* ---------- words: T('Approve') gives the word in the chosen language; T('{n} days', { n: 3 }) fills in ---------- */
+  /* English, when the count is 1: 1 day, 1 item differs, 1 person loses. The noun and the verb must stand right behind the count */
+  const ONE = { are: 'is', have: 'has', were: 'was', differ: 'differs', look: 'looks', lose: 'loses', wait: 'waits', get: 'gets', report: 'reports', need: 'needs', run: 'runs', fall: 'falls', 'don\'t': 'doesn\'t' };
+  const MANY = /\{(\w+)\} ((?:other |new |open |more |sensitive |bank |job |sure )?)(day|hour|week|month|minute|time|unit|item|task|invoice|quotation|receipt|photo|deal|customer|change|job|place|detail|record|bill|claim|line|post|team|lead|sale|stage|supplier|service|draft|step|file|list|thing|payslip|price|order|module|tab|word|account|renewal|announcement|one|people)(s?)\b(?! and [a-z])(?:((?: still| in your team)?) (are|have|were|differ|look|lose|wait|get|report|need(?! a new)|run|fall|don't)\b)?/g;
+  const single = (t, v) => t.replace(MANY, (m, k, a, w, s, y, x) => (String(v[k]) !== '1' || !(s || w === 'people') ? m : `{${k}} ${a}${w === 'people' ? 'person' : w}${x ? `${y} ${ONE[x]}` : ''}`));
   function T(s, v) {
     let t = FC.translate ? FC.translate(s) : s;
-    if (v && t === s) t = t.replace(/\{(\w+)\} (day|hour|week|month|minute|time|unit|item|task|invoice|quotation|receipt|photo)s\b/g, (m, k, w) => (String(v[k]) === '1' ? `{${k}} ${w}` : m));      // English: 1 day, 2 days
+    if (v && t === s) t = single(t, v).replace(/( was [a-z ]+ and )were\b/g, '$1was');
     if (v) t = ZH() ? fillZh(t, v) : t.replace(/\{(\w+)\}/g, (m, k) => (v[k] == null ? '' : v[k]));
     return t;
   }
@@ -76,7 +80,7 @@
   const gap = (a, b) => ((HAN.test(a.slice(-1)) && /^[−+A-Za-z\d]/.test(b) && !/^\d+[年月]/.test(b)) || (/[A-Za-z\d%]$/.test(a) && /^[\u3400-\u9fff]/.test(b) && !/^[年月日]/.test(b)) ? ' ' : '');
   const fillZh = (s, v) => bareZh(s).split(/(\{\w+\})/).map((x) => { const k = /^\{(\w+)\}$/.exec(x); return k ? (v[k[1]] == null ? '' : String(v[k[1]])) : x; }).filter(Boolean).reduce((a, x) => a + gap(a, x) + x, '');
   /* pieces that a screen joins with ", " ". " or ": " get Chinese marks when they stand beside Chinese words */
-  const marks = (t) => { if (!ZH() || !HAN.test(t)) return t; const M = { ',': '，', '.': '。', ':': '：' }; return t.replace(/([\u3400-\u9fff）”])([,.:]) +(?=\S)|([\w%)])([,.:]) +(?=[\u3400-\u9fff])/g, (m, a, b, c, d) => (a || c) + M[b || d]).replace(/([\d%)])\. +(?=[A-Z])|(%)\. +(?=\d)/g, '$1$2。').replace(/([\u3400-\u9fff]) ?\(([^()]*)\)/g, '$1（$2）').replace(/([\u3400-\u9fff\d%)）])\.$/, '$1。').replace(/([。，：！？]) +/g, '$1').replace(/([\u3400-\u9fff]) (?=[上下]午\d)/g, '$1').replace(/(\d)(?=[年月日])|(月)(?=\d)/g, '$&\u2060'); };      // the last part: a date is never split over two lines
+  const marks = (t) => { if (!ZH() || !HAN.test(t)) return t; const M = { ',': '，', '.': '。', ':': '：' }; return t.replace(/([\u3400-\u9fff）”])([,.:]) +(?=\S)|([\w%)])([,.:]) +(?=[\u3400-\u9fff])/g, (m, a, b, c, d) => (a || c) + M[b || d]).replace(/([\d%)])\. +(?=[A-Z])|(%)\. +(?=\d)/g, '$1$2。').replace(/([\u3400-\u9fff]) ?\(([^()]*)\)/g, '$1（$2）').replace(/([\u3400-\u9fff\d%)）])\.$/, '$1。').replace(/([。，：！？]) +/g, '$1').replace(/([\u3400-\u9fff]) (?=[上下]午\d)/g, '$1').replace(/(\d)(?=[年月日])|([年月])(?=\d)/g, '$&\u2060'); };      // the last part: a date is never split over two lines
 
   /* ---------- events ---------- */
   const subs = {};
@@ -85,10 +89,11 @@
 
   /* ---------- drawing ---------- */
   const SVGNS = 'http://www.w3.org/2000/svg';
+  const whole = (t) => t.replace(/\bRM (?=[\d−])/g, 'RM\u00a0').replace(/\b\d\d? (?:Jan|Feb|Mar|Mac|Apr|May|Mei|Jun|Jul|Aug|Ogos|Sep|Oct|Okt|Nov|Dec|Dis)\b(?: (?=20\d\d\b))?/g, (m) => m.replace(/ /g, '\u00a0')).replace(/\b(\d\d?) – (?=\d\d?\u00a0[A-Z])/g, '$1\u00a0–\u00a0').replace(/(\S) – (?=[\dA-Z])/g, '$1\u00a0– ').replace(/日 (?=周)/g, '日\u00a0');      // RM and its figure stay on one line, and so does a date
   const add = (el, kid) => {
     if (kid == null || kid === false || kid === true) return;
     if (Array.isArray(kid)) { kid.forEach((k) => add(el, k)); return; }
-    el.append(kid.nodeType ? kid : doc.createTextNode(typeof kid === 'string' ? marks(T(kid)).replace(/\bRM (?=[\d−])/g, 'RM\u00a0') : String(kid)));      // RM and its figure stay on one line
+    el.append(kid.nodeType ? kid : doc.createTextNode(typeof kid === 'string' ? whole(marks(T(kid))) : String(kid)));
   };
   /* an address from typed or imported data can't run code (javascript:) and a picture can't call another website: only known kinds pass, anything else is left out */
   const safeUrl = (v, pic) => { const t = String(v); return /^(blob:|data:image\/(png|jpe?g|webp|gif|svg\+xml)[;,])/i.test(t) || (!pic && /^(https?:\/\/|mailto:|tel:)/i.test(t)) || (!/[:\\]/.test(t) && !/^[\x00-\x20]*\/[\x00-\x20]*\//.test(t)); };
@@ -100,7 +105,7 @@
       const v = p[k];
       if (v == null || v === false) return;
       if (k === 'class') el.className = v;
-      else if (k === 'raw') el.textContent = marks(String(v));
+      else if (k === 'raw') el.textContent = tag === 'textarea' ? marks(String(v)) : whole(marks(String(v)));      // not in a box to type in: what is copied from there keeps its plain spaces
       else if (k === 'style' && typeof v === 'object') Object.keys(v).forEach((s) => (s.startsWith('--') ? el.style.setProperty(s, v[s]) : (el.style[s] = v[s])));
       else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'selected') el[k] = v;
       else if (k === 'data') Object.keys(v).forEach((d) => { el.dataset[d] = v[d]; });

@@ -11,9 +11,14 @@
   X.lineNet = (l) => r2((+l.qty || 0) * (+l.price || 0) * (1 - (+l.disc || 0) / 100));
   X.totals = (d) => {
     const items = d.items || [], sub = r2(sum(items, (l) => (+l.qty || 0) * (+l.price || 0))), net0 = r2(sum(items, X.lineNet)), off = r2(net0 * (+d.disc || 0) / 100), k = net0 ? (net0 - off) / net0 : 1;
-    const net = r2(net0 - off), tax = r2(sum(items, (l) => X.lineNet(l) * k * (+l.tax || 0) / 100)), cost = r2(sum(items, (l) => (+l.qty || 0) * (+l.cost || 0)));
+    const net = r2(net0 - off), tax0 = r2(sum(items, (l) => X.lineNet(l) * k * (+l.tax || 0) / 100)), cost = r2(sum(items, (l) => (+l.qty || 0) * (+l.cost || 0)));
+    const sen = d.credit && tax0 && d.total != null ? r2(d.total - net - tax0) : 0, tax = Math.abs(sen) <= 0.05 ? r2(tax0 + sen) : tax0;      // a credit note is made for an amount with its tax: the tax is what is left of it
     return { sub, off: r2(sub - net), net, tax, total: r2(net + tax), cost, profit: r2(net - cost), margin: net ? (net - cost) / net : 0, discPct: sub ? (sub - net) / sub : 0 };
   };
+
+  /* how much is really given away on a quotation: a price typed below the product's own price is a discount too, not only the "Disc. %" box. A quotation that has gone out keeps what is
+     written on it (the price list may have moved since), and optional lines are not in it, as they are not in the total */
+  X.quoteDisc = (q) => { const t = X.totals(q); if (!['Draft', 'Ready', 'Waiting approval'].includes(q.status || 'Draft')) return t.discPct; const list = r2(sum(q.items || [], (l) => { const p = l.pid && db.get('products', l.pid); return (+l.qty || 0) * Math.max(+l.price || 0, (p && +p.price) || 0); })); return list > 0 ? (list - t.net) / list : 0; };
 
   /* Months from before the company used Flow, one total each, typed in once: settings.past = [{ m: '2026-07', sales, direct, spend: { Rent: ... }, in, out, cash }].
      They stand beside the records, so charts and comparisons have a past from the first day. A month asked for only in part counts by its days (salaries: whole, like a payroll) */
@@ -21,6 +26,12 @@
 
   /* ---------- money owed to the company ---------- */
   X.paid = (inv) => r2(sum(inv.paid || [], (p) => p.amount));
+  X.got = (inv) => r2(sum(X.real(inv), (p) => p.amount));
+  /* a credit of this amount shared over the tax rates of its invoice: [{ tax, net }]. An average rate belongs to no tax code, and its net is not the invoice's net */
+  X.creditParts = (inv, amt) => {
+    const g = {}, k = 1 - (+inv.disc || 0) / 100; (inv.items || []).forEach((l) => { const t = +l.tax || 0; g[t] = (g[t] || 0) + X.lineNet(l) * k; }); const l = Object.keys(g).map(Number).filter((t) => Math.abs(g[t]) > 0.004).sort((a, b) => a - b), all = sum(l, (t) => g[t] * (1 + t / 100)); if (!l.length || !(all > 0)) return [{ tax: 0, net: amt }];
+    let left = amt; return l.map((t, n) => { const x = n === l.length - 1 ? left : r2((amt * g[t] * (1 + t / 100)) / all); left = r2(left - x); return { tax: t, net: r2(x / (1 + t / 100)) }; }).filter((p) => p.net);
+  };
   X.real = (inv) => (inv.paid || []).filter((p) => !p.credit && !p.off);      // money that really came in: a credit note or a write-off also closes an invoice, but nobody paid
   X.invTotal = (inv) => (inv.total != null ? inv.total : X.totals(inv).total);
   X.balance = (inv) => (inv.status === 'Draft' || inv.status === 'Cancelled' ? 0 : r2(X.invTotal(inv) - X.paid(inv)));
@@ -65,7 +76,7 @@
   /* reminders: what to do next, by days from the due date. The research behind the steps is in the Flow Corporate research file (Finance). */
   X.LADDER = [{ from: -5, id: 'soon', name: 'Friendly heads-up', how: 'WhatsApp' }, { from: 1, id: 'forgot', name: 'They may have forgotten', how: 'WhatsApp' }, { from: 7, id: 'ask', name: 'Ask for a date', how: 'WhatsApp' }, { from: 14, id: 'call', name: 'Phone them', how: 'Call' }, { from: 30, id: 'formal', name: 'Formal email with statement', how: 'Email' }, { from: 45, id: 'owner', name: 'Call from the director', how: 'Call' }, { from: 60, id: 'final', name: 'Final notice', how: 'Email' }, { from: 75, id: 'decide', name: 'Decide: plan, lawyer or write off', how: 'Decide' }];
   X.step = (inv) => { const d = diff(inv.due, today()); let k = null; X.LADDER.forEach((s) => { if (d >= s.from) k = s; }); return k; };
-  X.lastReminder = (inv) => (inv.reminders || []).slice().sort(FC.by((r) => r.date, -1))[0] || null;
+  X.lastReminder = (inv) => (inv.reminders || []).slice().reverse().sort(FC.by((r) => r.date, -1))[0] || null;      // two on one day: the later one
   // days sales outstanding: owed ÷ invoiced in the last 90 days × 90
   X.dso = () => { const from = addDays(today(), -90), s = sum(db.where('invoices', (i) => i.date > from && i.status !== 'Draft' && i.status !== 'Cancelled'), X.invTotal) + sum(X.past(addDays(from, 1), today()), (p) => p.sales); return s ? Math.round((X.owed() / s) * 90) : 0; };
 
@@ -97,7 +108,7 @@
   X.campaign = (c) => { const tagged = r2(sum(db.where('expenses', (e) => e.campId === c.id), (e) => e.amount) + sum(db.where('bills', (b) => b.campId === c.id && b.status !== 'Cancelled'), (b) => X.totals(b).net) + sum(db.all('claims').filter((k) => ['Approved', 'Paid'].includes(k.status)), (k) => sum(k.lines.filter((l) => l.campId === c.id), (l) => l.amount))), spent = r2((c.spent || 0) + tagged), leads = db.where('leads', (l) => l.campId === c.id), deals = db.where('deals', (d) => d.campId === c.id), won = deals.filter((d) => d.stage === 'Won'), open = deals.filter((d) => !['Won', 'Lost'].includes(d.stage)), wv = r2(sum(won, (d) => d.value)); return { spent, tagged, leads: leads.length, good: leads.filter((l) => ['Qualified', 'Converted'].includes(l.status)).length, deals: deals.length, wonN: won.length, won: wv, open: r2(sum(open, (d) => d.value)), perLead: leads.length ? r2(spent / leads.length) : null, back: spent ? wv / spent : 0 }; };
 
   /* ---------- marketing: what a campaign cost, what came back, and what to do about it ---------- */
-  X.MARKET = { back: 5, days: 30, waRate: 0.3467 };     // a campaign is worth more money from RM 5 won per RM 1; judged after 30 days; WhatsApp marketing message in Malaysia from 1 Oct 2026 (Meta changes it)
+  X.MARKET = { back: 5, days: 30, leads: 10, waRate: 0.3467 };     // a campaign is worth more money from RM 5 won per RM 1; judged after 30 days; WhatsApp marketing message in Malaysia from 1 Oct 2026 (Meta changes it)
   X.marketRule = () => Object.assign({}, X.MARKET, db.settings().marketing);
   X.campState = (c) => (['Idea', 'Paused', 'Closed'].includes(c.status) ? c.status : c.start > today() ? 'Planned' : c.end && c.end < today() ? 'Ended' : 'Running');
   // every record of money that carries the campaign's name
@@ -120,6 +131,12 @@
     if (r.open > 0) return v('open', 'Chase the deals', 'go', T('{a} in open deals. Close those before spending more.', { a: FC.rm0(r.open) }));
     if (age < k.days && !over) return v('early', 'Too early to say', 'idle', T('Day {n}. Flow waits {d} days before judging.', { n: age, d: k.days }));
     return v('stop', over ? 'Don\'t repeat' : 'Stop or change it', 'bad', T('{a} spent, {n} leads, nothing won and no deal open after {d} days.', { a: FC.rm0(r.spent), n: r.leads, d: age }));
+  };
+  /* the same, for the Campaigns page: "spend more", "do it again" and "stop" are said only when there is enough to go on: 10 leads, the waiting days, and for "stop" no lead still being worked */
+  X.campJudge = (c) => {
+    const v = X.campVerdict(c), r = v.r, d = X.marketRule().days, n = Math.max(0, diff(c.start, today())), over = ['Ended', 'Closed'].includes(v.state), busy = v.id === 'stop' ? db.where('leads', (l) => l.campId === c.id && ['New', 'Contacted', 'Qualified'].includes(l.status)).length : 0; if (v.id === 'early') return Object.assign(v, { why: T('Day {n} of {d}', { n, d }) });
+    const why = !['more', 'again', 'stop'].includes(v.id) ? '' : r.leads < X.MARKET.leads ? T('{n} of {d} leads', { n: r.leads, d: X.MARKET.leads }) : !over && n < d ? T('Day {n} of {d}', { n, d }) : busy ? T('Leads still open: {n}', { n: busy }) : '';
+    return why ? Object.assign(v, { id: 'early', word: over && r.leads < X.MARKET.leads ? 'Too few leads to tell' : 'Too early to say', tone: 'idle', why }) : v;
   };
   // a typed total has no dates, so for one month it is shared evenly over the days the campaign ran; tagged records use their own date
   X.campSpendIn = (c, from, to) => { const b = c.end && c.end < today() ? c.end : today(), days = Math.max(1, diff(c.start, b) + 1), x0 = c.start > from ? c.start : from, x1 = b < to ? b : to, n = x1 < x0 ? 0 : diff(x0, x1) + 1; return r2(((c.spent || 0) * n) / days + sum(X.campItems(c.id).filter((i) => i.date >= from && i.date <= to), (i) => i.amount)); };
@@ -223,7 +240,7 @@
   /* ---------- stock ---------- */
   X.onHand = (p) => r2(sum(Object.values(p.stock || {})));
   X.reserved = (pid) => r2(sum(db.where('projects', (j) => ['Planned', 'In progress'].includes(j.status)), (j) => sum((j.materials || []).filter((m) => m.pid === pid), (m) => Math.max(0, m.qty - (m.used || 0)))));
-  X.incoming = (pid) => r2(sum(db.where('orders', (o) => ['Ordered', 'Part received'].includes(o.status)), (o) => sum(o.items.filter((l) => l.pid === pid), (l) => Math.max(0, l.qty - (l.got || 0)))));
+  X.incoming = (pid) => r2(sum(db.where('orders', (o) => ['Ordered', 'Part received'].includes(o.status)), (o) => sum(o.items.filter((l, k) => l.pid === pid && !(o.short || []).some((s) => s.settled && s.how !== 'Arrived' && (s.line != null ? s.line === k : s.pid === pid)) /* settled: the rest is not coming */), (l) => Math.max(0, l.qty - (l.got || 0)))));
   // average use per day over the last 60 days, from stock going out
   X.dailyUse = (pid) => { const from = addDays(today(), -60); return sum(db.where('moves', (m) => m.pid === pid && m.qty < 0 && m.date > from && !['Count', 'Moved', 'Adjusted'].includes(m.kind)), (m) => -m.qty) / 60; };
   // in orders that are still a draft or waiting for a yes: not on the way yet, but never suggested twice
@@ -276,12 +293,12 @@
       const p = po && po.items.find((x) => (l.pid ? x.pid === l.pid : !x.pid && FC.norm(x.desc) === FC.norm(l.desc))), bill = X.lineNet(l);
       if (!po) { lines.push({ l, should: bill, tone: '' }); return; }
       if (!p) { over += bill; lines.push({ l, should: 0, tone: 'bad' }); out.push({ tone: 'bad', kind: 'extra', text: T('{item}: not on the order', { item: l.desc }), over: bill }); return; }
-      const billed = sum(first, (o) => sum((o.items || []).filter((x) => x.pid === l.pid), (x) => x.qty - (x.cut || 0))), got = Math.max(0, r2((p.got || 0) - billed)), should = r2(Math.min(l.qty, got) * p.price), qd = r2(Math.max(0, l.qty - got) * l.price), pd = r2(Math.min(l.qty, got) * (l.price - p.price)), okPrice = pd <= 0 || (pd <= tol.rm && l.price <= p.price * (1 + tol.pct / 100));
-      if (!got && billed) { over += bill; lines.push({ l, p, should: 0, tone: 'bad' }); out.push({ tone: 'bad', kind: 'again', text: T('{item}: already billed on {n}', { item: l.desc, n: first.map((o) => o.ref || o.no).join(', ') }), over: bill }); return; }
-      if (!got) { waiting += bill; lines.push({ l, p, should: 0, tone: 'wait' }); out.push({ tone: 'wait', kind: 'wait', text: T('{item}: nothing received yet', { item: l.desc }) }); return; }
-      if (qd > 0) out.push({ tone: 'bad', kind: 'qty', text: T('{item}: billed {a}, received {b}', { item: l.desc, a: l.qty, b: got }), over: qd });
+      const billed = sum(first, (o) => sum((o.items || []).filter((x) => (l.pid ? x.pid === l.pid : !x.pid && FC.norm(x.desc) === FC.norm(l.desc))), (x) => x.qty - (x.cut || 0))), came = Math.max(0, r2((p.got || 0) - billed)), got = Math.min(came, Math.max(0, r2(p.qty - billed))) /* goods that came without being ordered are not ours to pay */, should = r2(Math.min(l.qty, got) * p.price), qd = r2(Math.max(0, l.qty - got) * l.price), pd = r2(Math.min(l.qty, got) * (l.price - p.price)), okPrice = pd <= 0 || (pd <= tol.rm && l.price <= p.price * (1 + tol.pct / 100));
+      if (!got && billed && r2(billed + l.qty) > p.qty) { over += bill; lines.push({ l, p, should: 0, tone: 'bad' }); out.push({ tone: 'bad', kind: 'again', text: T('{item}: already billed on {n}', { item: l.desc, n: first.map((o) => o.ref || o.no).join(', ') }), over: bill }); return; }
+      if (!got) { waiting += bill; lines.push({ l, p, should: 0, tone: 'wait' }); out.push({ tone: 'wait', kind: 'wait', text: billed ? T('{item}: what came is already billed on {n}', { item: l.desc, n: first.map((o) => o.ref || o.no).join(', ') }) : T('{item}: nothing received yet', { item: l.desc }) }); return; }
+      if (qd > 0) out.push({ tone: 'bad', kind: 'qty', text: T(came > got ? '{item}: billed {a}, ordered {b}' : '{item}: billed {a}, received {b}', { item: l.desc, a: l.qty, b: got }), over: qd });
       if (!okPrice) out.push({ tone: 'bad', kind: 'price', text: T('{item}: billed {a}, ordered at {b}', { item: l.desc, a: FC.rm(l.price), b: FC.rm(p.price) }), over: pd }); else if (pd > 0) small += pd;
-      over += qd + (okPrice ? 0 : pd); lines.push({ l, p, got, should: okPrice && !qd ? bill : should, tone: qd || !okPrice ? 'bad' : 'ok' });
+      over += qd + (okPrice ? 0 : pd); lines.push({ l, p, got, okPrice, should: okPrice && !qd ? bill : should, tone: qd || !okPrice ? 'bad' : 'ok' });
     });
     if (!po && FC.has('operations/orders')) out.push({ tone: 'wait', kind: 'nopo', text: T('No purchase order to compare with') }); else if (!out.length) out.push({ tone: 'ok', kind: 'ok', text: po ? T('Matches the order and what was received') : T('Nothing looks wrong.') });
     const stop = !!twin, tot = X.totals(b), k = tot.net ? tot.total / tot.net : 1, wrong = out.some((x) => x.tone === 'bad'), cut = r2(stop ? X.billTotal(b) : over * k);
@@ -301,8 +318,9 @@
     const from = addDays(today(), -185), o = db.where('orders', (x) => x.supId === id && x.date > from && x.status === 'Received'), b = db.where('bills', (x) => x.supId === id && x.date > from && x.poId);
     // supplier.before = { orders, on, full, held, right }: how they did before the company used Flow, counts of deliveries, typed in once
     const w = (db.get('suppliers', id) || {}).before || { orders: 0, on: 0, full: 0, held: 0, right: 0 }, N = o.length + w.orders, B = b.length + w.orders; if (N < 3) return { n: null, orders: N };
-    const on = (o.filter((x) => x.gotOn && x.gotOn <= (x.eta || x.gotOn)).length + w.on) / N, full = (o.filter((x) => x.items.every((l) => (l.got || 0) >= l.qty)).length + w.full) / N, held = B ? (b.filter((x) => !X.billCheck(x).lines.some((l) => l.kind === 'price')).length + w.held) / B : 1, right = B ? (b.filter((x) => !X.billCheck(x).wrong).length + w.right) / B : 1;
-    return { n: Math.round(100 * (on * 0.35 + full * 0.25 + held * 0.25 + right * 0.15)), on, full, held, right, orders: N, bills: B };
+    const D = N + db.where('orders', (x) => x.supId === id && x.date > from && X.order(x).late).length;      // a delivery that is late today counts against being on time, before it arrives
+    const on = (o.filter((x) => x.gotOn && x.gotOn <= (x.eta || x.gotOn)).length + w.on) / D, full = (o.filter((x) => x.items.every((l) => (l.got || 0) >= l.qty)).length + w.full) / N, held = B ? (b.filter((x) => !X.billCheck(x).lines.some((l) => l.kind === 'price')).length + w.held) / B : 1, right = B ? (b.filter((x) => !X.billCheck(x).wrong).length + w.right) / B : 1;
+    return { n: Math.round(100 * (on * 0.35 + full * 0.25 + held * 0.25 + right * 0.15)), on, full, held, right, orders: N, due: D, bills: B };
   };
   X.billState = (b) => { if (b.status === 'Cancelled') return 'Cancelled'; if (X.billBalance(b) <= 0.005) return 'Paid'; if (b.status === 'Checking' || b.status === 'On hold') return b.status; return b.due < today() ? 'Overdue' : b.status === 'Waiting approval' ? b.status : 'Approved'; };
 
@@ -490,10 +508,11 @@
   X.nextPayDay = () => (X.payDay(today()) >= today() && !db.find('payruns', (r) => r.month === monthOf(today()) && r.status === 'Paid') ? X.payDay(today()) : X.payDay(addMonths(monthStart(today()), 1)));      // a month that is already paid is not the next one
   X.payUnpaid = (month) => { const a = month + '-01', b = monthEnd(a), o = {}; db.where('leaves', (l) => l.type === 'unpaid' && l.status === 'Approved' && l.from <= b && l.to >= a).forEach((l) => { const n = X.leaveDays('unpaid', l.from < a ? a : l.from, l.to > b ? b : l.to, l.half); if (n) o[l.empId] = r2((o[l.empId] || 0) + n); }); return o; };
   // unpaid leave of the month before that its payroll never took off (approved late, or forgotten)
-  X.payMissed = (month) => { const pm = monthOf(addMonths(month + '-01', -1)), run = db.find('payruns', (r) => r.month === pm && r.status === 'Paid'), o = {}; if (run) { const d = X.payUnpaid(pm); Object.keys(d).forEach((id) => { const row = run.rows.find((r) => r.id === id); if (row && d[id] > row.unpaidD) o[id] = r2(d[id] - row.unpaidD); }); } return o; };
+  X.payMissed = (month) => { const pm = monthOf(addMonths(month + '-01', -1)), run = db.find('payruns', (r) => r.month === pm && r.status === 'Paid'), o = {}; if (run) { const d = X.payUnpaid(pm); const late = (run.inputs || {}).late || {}; Object.keys(d).forEach((id) => { const row = run.rows.find((r) => r.id === id), own = row ? r2(row.unpaidD - (late[id] || 0)) : 0; /* its own days, not those it took for the month before it */ if (row && d[id] > own) o[id] = r2(d[id] - own); }); } return o; };
   /* o = what people typed: { otSet: { id: hours }, restSet and holidaySet: { id: [hours of each day] } (they replace what Attendance says for that person), bonus, comm, deduct, late: { id: days }, why: { id: { bonus, comm, deduct, leave } }, skip: [claim ids paid another way] }. Overtime, unpaid leave and claims come from the records */
   X.payDraft = (month, o) => {
     const p = Object.assign({ bonus: {}, comm: {}, deduct: {}, late: {}, why: {}, skip: [] }, o), e1 = monthEnd(month + '-01'), claims = db.where('claims', (c) => c.status === 'Approved' && !p.skip.includes(c.id) && !db.find('payruns', (r) => r.month !== month && ['Waiting approval', 'Approved'].includes(r.status) && ((r.inputs || {}).claimIds || []).includes(c.id)));
+    { const now = X.payMissed(month), l = {}; Object.keys(p.late).forEach((id) => { if (p.late[id] && now[id]) l[id] = now[id]; }); p.late = l; }      // "take it off now" follows the records: one more late day, or a leave taken back
     const hrs = X.payHours(month), dayList = (k) => { const l = Object.assign({}, hrs[k], p[k + 'Set']); Object.keys(l).forEach((id) => { if (!l[id].length) delete l[id]; }); return l; }, rest = p.rest || dayList('rest'), holiday = p.holiday || dayList('holiday'), ot = p.ot || Object.assign({}, hrs.ot, p.otSet), unpaid = X.payUnpaid(month), refund = p.refund || {}; if (!p.refund) claims.forEach((c) => { refund[c.empId] = r2((refund[c.empId] || 0) + X.claimTotal(c)); }); Object.keys(p.late).forEach((id) => { unpaid[id] = r2((unpaid[id] || 0) + p.late[id]); });
     const run = FC.pay.build(month, db.where('employees', (e) => e.joined <= e1 && (e.salary || 0) > 0 && !(e.lastDay && e.lastDay < month + '-01')), Object.assign({}, p, { ot, rest, holiday, unpaid, refund })); run.rows.forEach((r) => { const w = Object.assign({}, p.why[r.id], p.late[r.id] ? { late: p.late[r.id] } : null); if (Object.keys(w).length) r.why = w; });
     return { rows: run.rows, sum: run.sum, inputs: Object.assign({}, p, { ot, rest, holiday, unpaid, refund, claimIds: p.refund ? [] : claims.filter((c) => run.rows.some((r) => r.id === c.empId)).map((c) => c.id) }) };
@@ -509,15 +528,41 @@
   X.accBalance = (a, on) => r2((a.open || 0) + sum(db.where('payments', (p) => p.accId === a.id && (!on || p.date <= on)), (p) => (p.dir === 'in' ? p.amount : -p.amount)));
   X.cashOn = (d) => { const p = (db.settings().past || []).find((x) => x.cash != null && monthEnd(x.m + '-01') === d); return p ? p.cash : r2(sum(db.all('accounts'), (a) => X.accBalance(a, d))); };
   X.flow = (from, to) => { const l = db.where('payments', (p) => p.date >= from && p.date <= to && p.kind !== 'transfer'), old = X.past(from, to); return { in: r2(sum(l.filter((p) => p.dir === 'in'), (p) => p.amount) + sum(old, (p) => p.in)), out: r2(sum(l.filter((p) => p.dir === 'out'), (p) => p.amount) + sum(old, (p) => p.out)) }; };
+  /* goods an invoice takes out of the store when it is sent: [{ p, qty, have, short }]. Only a sale of goods by itself: a job takes its own goods, a service has none, and what was taken once is not taken again */
+  X.invoiceGoods = (inv) => { if (inv.projId || inv.stage || inv.credit || inv.out || (inv.quoteId && ((db.get('quotes', inv.quoteId) || {}).projId || db.find('projects', (j) => j.quoteId === inv.quoteId)))) return []; const g = FC.group((inv.items || []).filter((l) => +l.qty > 0 && (db.get('products', l.pid) || {}).kind === 'goods'), (l) => l.pid); return Object.keys(g).map((pid) => { const p = db.get('products', pid), qty = r2(sum(g[pid], (l) => +l.qty)), have = X.onHand(p); return { p, qty, have, short: r2(Math.max(0, qty - Math.max(0, have))) }; }); };
   /* the day an invoice will probably be paid: a promise if there is one, else the due date plus the customer's own habit. If that day has already gone, "today" would make tomorrow
      look rich: the customer's past delays that were longer than this one are used instead; with none, it is left out of the safe figure (null). */
   const nextWork = (d) => { let x = d; while (FC.isWeekend(x) || X.holiday(x)) x = addDays(x, 1); return x; };
-  X.expected = (inv, extra) => {
-    const h = X.habit(inv.cusId), late = X.daysLate(inv), t = today(); if (inv.dispute || h.stopped) return null;
-    if (inv.promise && inv.promise.date >= t) return nextWork(addDays(inv.promise.date, extra || 0));
+  const byHabit = (inv, extra) => {
+    const h = X.habit(inv.cusId), late = X.daysLate(inv), t = today(); if (h.stopped) return null;
     const d = addDays(inv.due, Math.max(0, h.usual)); if (d > t) return nextWork(addDays(d, extra || 0));
     const longer = h.lates.filter((x) => x > late).sort((a, b) => a - b); if (longer.length) return nextWork(addDays(inv.due, longer[Math.floor((longer.length - 1) / 2)] + (extra || 0)));
     return late > 60 ? null : nextWork(addDays(t, 14 + (extra || 0)));
+  };
+  /* what a customer promised on one invoice, and how it stands today. invoice.promise = { date, at, by, who, amount (not there: all of it), base: the money that had come when they promised, set: the same on every invoice of one promise (judged together: the money may land on any of them),
+     plan: months, parts: [{ date, amount }] of a plan, old: the promises before it that were not kept }.
+     state: kept (the money since then covers it) | broken (a day went by without the money for it) | today | open. left: what is still to come, soonest first. date and amount: the next one; broken: the first missed day and all that was missed */
+  X.together = (inv) => { const s = inv.promise && inv.promise.set; return s ? db.where('invoices', (i) => !!i.promise && i.promise.set === s).sort(FC.by((i) => i.due)) : [inv]; };
+  X.promised = (inv) => {
+    const p = inv.promise, t = today(); if (!p) return null; const bal = X.balance(inv), before = (p.old || []).length, plan = p.parts ? (p.plan == null ? p.parts.length : p.plan) : 0, all = X.together(inv), came = (i) => (i.promise.base == null ? 0 : Math.max(0, r2(X.got(i) - i.promise.base))); let got = r2(sum(all, came));
+    /* the money pays the soonest dates first; what is still to come goes over the open invoices, the oldest first. More promised on an invoice than is still owed on it (a credit note since): the last dates get smaller */
+    const want = (i) => i.promise.parts || [{ date: i.promise.date, amount: i.promise.amount == null ? r2(X.balance(i) + came(i)) : i.promise.amount }], dates = all.flatMap(want).map((x) => Object.assign({}, x)).sort(FC.by((x) => x.date)); let over = r2(sum(all, (i) => Math.max(0, r2(sum(want(i), (x) => x.amount) - X.balance(i) - came(i)))));
+    for (let k = dates.length - 1; k >= 0 && over > 0.005; k--) { const c = Math.min(over, dates[k].amount); dates[k].amount = r2(dates[k].amount - c); over = r2(over - c); }
+    const due = dates.map((x) => { const use = Math.min(got, x.amount); got = r2(got - use); return { date: x.date, amount: r2(x.amount - use) }; }), left = [];
+    for (const i of all) { let b = X.balance(i); for (const x of due) { const a = r2(Math.min(b, x.amount)); if (!(a > 0.005)) continue; b = r2(b - a); x.amount = r2(x.amount - a); if (i !== inv) continue; const z = left[left.length - 1]; if (z && z.date === x.date) z.amount = r2(z.amount + a); else left.push({ date: x.date, amount: a }); } if (i === inv) break; }
+    const gone = left.filter((x) => x.date < t);
+    if (bal <= 0.005 || !left.length) return { state: 'kept', date: p.date, amount: 0, plan, left: [], before };
+    return { state: gone.length ? 'broken' : left[0].date === t ? 'today' : 'open', date: left[0].date, amount: gone.length ? r2(sum(gone, (x) => x.amount)) : left[0].amount, plan, left, before };
+  };
+  const running = (p) => !!p && (p.state === 'open' || p.state === 'today');
+  // a payment plan: the same amount each month, the oldest invoice first: [{ i, parts: [{ date, amount }] }]
+  X.planParts = (list, start, months) => { const l = list.slice().sort(FC.by((i) => i.due)), n = Math.max(1, months), tot = r2(sum(l, X.balance)), each = r2(tot / n), room = Array.from({ length: n }, (_, k) => (k < n - 1 ? each : r2(tot - each * (n - 1)))); let k = 0; return l.map((i) => { const parts = []; let b = X.balance(i); while (b > 0.005 && k < n) { const a = r2(Math.min(b, room[k])); if (a > 0.005) parts.push({ date: addMonths(start, k), amount: a }); b = r2(b - a); room[k] = r2(room[k] - a); if (room[k] <= 0.005) k++; } return { i, parts }; }); };
+  // a plan they agreed counts even for a customer who had stopped paying, as long as it is kept
+  X.expected = (inv, extra) => { const p = X.promised(inv); if (inv.dispute || (X.habit(inv.cusId).stopped && !(running(p) && p.plan))) return null; return running(p) ? nextWork(addDays(p.date, extra || 0)) : byHabit(inv, extra); };
+  // the same as money: [{ d, amount }]. A plan comes month by month; what a promise does not cover comes at the customer's usual pace, not before it. d null: not counted
+  X.comes = (inv, extra) => {
+    const p = X.promised(inv), d = X.expected(inv, extra), bal = X.balance(inv); if (!d || !running(p)) return [{ d, amount: bal }];
+    const l = p.left.map((x) => ({ d: nextWork(addDays(x.date, extra || 0)), amount: x.amount })), rest = r2(bal - sum(l, (x) => x.amount)), z = l[l.length - 1].d, r = rest > 0.005 ? byHabit(inv, extra) : null; if (rest > 0.005) l.push({ d: r && r < z ? z : r, amount: rest }); return l;
   };
   /* 13 weeks ahead. Only what is known: invoices sent (at each customer's habit), stage billing on won projects, usual counter sales, bills, orders on the way, pay, statutory, rent.
      what: { late: extra days customers take, skip: [customer ids who don't pay], hire: RM a month, buy: RM one time, stretch: days later we pay suppliers } */
@@ -525,13 +570,20 @@
     const w = what || {}, n = weeks || 13, start = FC.weekStart(today()), rows = Array.from({ length: n }, (_, i) => ({ from: addDays(start, i * 7), to: addDays(start, i * 7 + 6), in: 0, out: 0, items: [] }));
     const on = w.on || {}, split = w.split || {}, put = (d, dir, amount, name, go, ref) => { const i = Math.floor(diff(start, d < today() ? today() : d) / 7); if (i < 0 || i >= n || amount <= 0) return; rows[i][dir] += amount; rows[i].items.push({ d, dir, amount: r2(amount), name, go, ref }); };      // ref: [collection, id], so a screen can open what is behind the line
     const left = [], skip = new Set(w.skip || []);
-    X.openInvoices().forEach((i) => { const c = db.get('customers', i.cusId); const when = w.due ? (i.due < today() ? addDays(today(), 1) : i.due) : on[i.id] || X.expected(i, w.late); if (!when || skip.has(i.cusId)) { left.push({ i, amount: X.balance(i) }); return; } put(when, 'in', X.balance(i), `${c ? c.name : ''} ${i.no}`, i.id, ['invoices', i.id]); });
+    X.openInvoices().forEach((i) => { const c = db.get('customers', i.cusId), day = skip.has(i.cusId) ? '' : w.due ? (i.due < today() ? addDays(today(), 1) : i.due) : on[i.id]; (day || skip.has(i.cusId) ? [{ d: day, amount: X.balance(i) }] : X.comes(i, w.late)).forEach((x) => { if (!x.d) { left.push({ i, amount: x.amount }); return; } put(x.d, 'in', x.amount, `${c ? c.name : ''} ${i.no}`, i.id, ['invoices', i.id]); }); });
     db.where('invoices', (i) => i.status === 'Draft' && !skip.has(i.cusId)).forEach((i) => { const c = db.get('customers', i.cusId); put(addDays(i.due < today() || !i.stage ? addDays(today(), c ? c.terms : 30) : i.due, w.due ? 0 : Math.max(0, X.habit(i.cusId).usual) + (w.late || 0)), 'in', X.invTotal(i), `${c ? c.name : ''} ${i.no} (${T('draft')})`, i.id, ['invoices', i.id]); });      // drafted, not sent yet
     X.toBill().filter((r) => r.j.status !== 'Cancelled' && !skip.has(r.j.cusId)).forEach(({ j, b, i }) => { const key = j.id + '#' + i, p = split[key], paid = (d) => addDays(d < today() ? today() : d, (b.terms || 14) + (w.due ? 0 : Math.max(0, X.habit(j.cusId).usual)) + (w.late || 0)), nm = `${j.name}: ${T(b.name)}`; if (p) put(paid(p.on), 'in', p.amount, nm, '', ['projects', j.id]); put(paid(b.when), 'in', b.amount - (p ? p.amount : 0), nm, '', ['projects', j.id]); });
     const s = db.settings(), usual = s.usualSales || 0; for (let i = 1; i < n; i++) put(addDays(rows[i].from, 3), 'in', usual * (1 - Math.min(0.5, (w.late || 0) / 120)), T('Usual counter and service sales'));
     db.where('bills', (b) => X.billBalance(b) > 0.005).forEach((b) => { const p = db.get('suppliers', b.supId); const due = b.payOn || b.due; put(on[b.id] || addDays(due < today() ? today() : due, w.stretch || 0), 'out', X.billBalance(b), `${p ? p.name : ''} ${b.ref}`, '', ['bills', b.id]); });      // payOn: the day somebody chose to pay it
     db.where('orders', (o) => ['Ordered', 'Part received', 'Received'].includes(o.status)).forEach((o) => { const p = db.get('suppliers', o.supId); put(addDays(o.eta || o.date, ((p && p.terms) || 30) + (w.stretch || 0)), 'out', sum(o.items, (l) => Math.max(0, (o.status === 'Received' ? Math.min(l.qty, l.got || 0) : l.qty) - (l.billed || 0)) * l.price), `${p ? p.name : ''} ${o.no}`, '', ['orders', o.id]); });
-    if (!w.orders) X.goods().forEach((p) => { const held = X.reserved(p.id), miss = held ? held - X.onHand(p) - X.incoming(p.id) - X.asked(p.id) : 0; if (miss > 0) { const u = db.get('suppliers', p.supId) || {}; put(addDays(today(), (u.terms ? (p.lead || u.lead || 7) + u.terms : 1) + (w.stretch || 0)), 'out', miss * (p.cost || 0), T('Goods to order for jobs: {p}', { p: p.name }), '', ['products', p.id]); } });      // a job that was just won costs money before it brings any: what it needs and nobody has ordered yet
+    // orders about to be made: paid on that supplier's terms. o.items, if given: [{ pid, amount }], what the order is for
+    const fresh = (w.orders || []).map((o) => { const p = db.get('suppliers', o.supId) || {}; return { supId: o.supId, items: o.items, left: o.amount, d: addDays(today(), (p.terms ? (p.lead || 7) + p.terms : 1) + (w.stretch || 0)), name: T('New order, {s}', { s: p.name || '' }) }; });
+    X.goods().forEach((p) => {      // a job that was just won costs money before it brings any: what it needs and nobody has ordered yet. The part a new order covers belongs to that order, never later than it was planned
+      const held = X.reserved(p.id), miss = held ? held - X.onHand(p) - X.incoming(p.id) - X.asked(p.id) : 0; if (!(miss > 0)) return;
+      const u = db.get('suppliers', p.supId) || {}, d = addDays(today(), (u.terms ? (p.lead || u.lead || 7) + u.terms : 1) + (w.stretch || 0)); let all = r2(miss * (p.cost || 0));
+      fresh.forEach((o) => { const its = o.items ? (o.items.find((l) => l.pid === p.id) || {}).amount || 0 : o.supId === p.supId ? o.left : 0, part = r2(Math.min(all, its, o.left)); if (!(part > 0)) return; all = r2(all - part); o.left = r2(o.left - part); put(o.d < d ? o.d : d, 'out', part, o.name); });
+      put(d, 'out', all, T('Goods to order for jobs: {p}', { p: p.name }), '', ['products', p.id]);
+    });
     const inRun = new Set(db.where('payruns', (r) => r.status !== 'Paid' && r.sum).flatMap((r) => (r.inputs || {}).claimIds || []));      // these are in that payroll's own figure
     db.where('claims', (c) => (c.status === 'Approved' || c.status === 'Waiting') && !inRun.has(c.id)).forEach((c) => put(X.payDay(today()), 'out', X.claimTotal(c), `${FC.emp(c.empId)} ${c.no}`, '', ['claims', c.id]));
     const pay = X.payrollCost(), usualBuy = s.usualBuy || 0, taxOf = (r) => (r && r.sum ? r.sum.statutory : pay.statutory), inNow = X.recurring(monthOf(today())).filter((x) => x.done).map((x) => x.r);
@@ -541,13 +593,15 @@
       const st = m.slice(0, 8) + '15', was = db.find('payruns', (r) => r.month === monthOf(addMonths(m, -1))); if ((st >= today() || (was && was.status === 'Paid')) && !(was && X.statutory(was).paid)) put(st < today() ? today() : st, 'out', taxOf(was) + (k > 0 ? (w.hire || 0) * 0.27 : 0), T('EPF, SOCSO, EIS, PCB'));
       (s.recurring || []).forEach((r) => { const d = m.slice(0, 8) + FC.pad(Math.min(r.day, +monthEnd(m).slice(8))); if (d >= today() && !(k === 0 && inNow.includes(r))) put(d, 'out', r.amount, r.name); });
     }
-    let ahead = sum(w.orders || [], (o) => o.amount); for (let i = 3; i < n; i++) { const used = Math.min(ahead, usualBuy); ahead -= used; put(addDays(rows[i].from, 4), 'out', usualBuy - used, T('Usual stock purchases')); }      // the weekly allowance pays for new orders first, so they are not counted twice
+    let ahead = 0; for (let i = 0; i < n; i++) { ahead += sum(fresh.filter((o) => o.d >= rows[i].from && o.d <= rows[i].to), (o) => o.left); if (i < 3) continue; const used = Math.min(ahead, usualBuy); ahead -= used; put(addDays(rows[i].from, 4), 'out', usualBuy - used, T('Usual stock purchases')); }      // the weekly allowance pays for new orders first, so they are not counted twice: from the week an order is really paid, so no earlier week looks better for it
     if (w.buy) put(addDays(today(), 10), 'out', w.buy, T('One-time purchase'));
-    (w.orders || []).forEach((o) => { const p = db.get('suppliers', o.supId) || {}; put(addDays(today(), (p.terms ? (p.lead || 7) + p.terms : 1) + (w.stretch || 0)), 'out', o.amount, T('New order, {s}', { s: p.name || '' })); });      // orders about to be made: paid on that supplier's terms
+    fresh.forEach((o) => put(o.d, 'out', o.left, o.name));
     let bal = X.cash(); rows.forEach((r) => { r.in = r2(r.in); r.out = r2(r.out); r.open = bal; bal = r2(bal + r.in - r.out); r.close = bal; });
     const low = rows.reduce((a, r) => (r.close < a.close ? r : a), rows[0]);
     return { rows, low, left, leftTotal: r2(sum(left, (x) => x.amount)), start: X.cash(), end: bal };
   };
+  // the least that should stay in the bank. A company that never chose one has none, so nothing warns about it (the demo starts with 50,000)
+  X.floor = () => { const s = db.settings(); return s.cashFloor != null ? s.cashFloor : s.demo ? 50000 : null; };
   X.payDay = (d) => { const s = db.settings(), day = s.payDay || 28, e = monthEnd(d); let x = monthStart(d).slice(0, 8) + FC.pad(Math.min(day, +e.slice(8))); while (FC.isWeekend(x) || X.holiday(x)) x = addDays(x, -1); return x; };
   X.payrollCost = () => { const last = db.all('payruns').slice().sort(FC.by((p) => p.month, -1)).find((p) => p.status === 'Paid') || db.all('payruns')[0]; if (last && last.sum) { const net = r2(last.sum.net - (last.sum.refund || 0)); /* claims paid back with that salary are not pay */ return { net, statutory: last.sum.statutory, total: r2(net + last.sum.statutory) }; } const g = sum(X.staff(), (e) => e.salary || 0); return { net: r2(g * 0.87), statutory: r2(g * 0.28), total: r2(g * 1.15) }; };
 
@@ -561,9 +615,9 @@
     X.past(from, to).forEach((p) => Object.keys(p.spend).forEach((k) => put(k, p.spend[k])));
     return m;
   };
-  X.profit = (from, to) => {                           // simple profit and loss: billed work less its cost less running costs
-    const inv = db.where('invoices', (i) => i.date >= from && i.date <= to && i.status !== 'Draft' && i.status !== 'Cancelled'), old = X.past(from, to), sales = r2(sum(inv, (i) => X.totals(i).net) + sum(old, (p) => p.sales)), direct = r2(sum(inv, (i) => X.totals(i).cost) + sum(old, (p) => p.direct)), sp = X.spend(from, to), run = r2(sum(Object.values(sp)));
-    return { sales, direct, gross: r2(sales - direct), spend: sp, run, net: r2(sales - direct - run) };
+  X.profit = (from, to) => {                           // simple profit and loss before tax: billed work less its cost less running costs. Tax on the profit itself (the CP204 instalments) is not a running cost: it stands apart, as tax
+    const inv = db.where('invoices', (i) => i.date >= from && i.date <= to && i.status !== 'Draft' && i.status !== 'Cancelled'), old = X.past(from, to), sales = r2(sum(inv, (i) => X.totals(i).net) + sum(old, (p) => p.sales)), direct = r2(sum(inv, (i) => X.totals(i).cost) + sum(old, (p) => p.direct)), sp = X.spend(from, to), tax = sp['Company tax'] || 0; delete sp['Company tax']; const run = r2(sum(Object.values(sp)));
+    return { sales, direct, gross: r2(sales - direct), spend: sp, run, net: r2(sales - direct - run), tax };
   };
 
   /* ---------- renewals and deadlines: permits, road tax, warranty, documents, official dates ---------- */
@@ -633,10 +687,10 @@
   X.payDays = () => { const from = addDays(today(), -180), l = db.where('invoices', (i) => !i.credit && !i.off && i.status !== 'Draft' && i.status !== 'Cancelled' && X.balance(i) <= 0.005 && X.real(i).length && X.real(i).pop().date >= from && (db.get('customers', i.cusId) || {}).type !== 'Counter').map((i) => ({ take: diff(i.date, X.real(i).pop().date), terms: diff(i.date, i.due) })).concat(db.all('customers').flatMap((c) => (c.lates || []).map((n) => ({ take: c.terms + n, terms: c.terms })))); return l.length ? { n: l.length, take: Math.round(sum(l, (x) => x.take) / l.length), terms: Math.round(sum(l, (x) => x.terms) / l.length) } : null; };
   // the same rules as X.expected, in words: why this day
   X.expectedWhy = (inv) => {
-    const h = X.habit(inv.cusId), d = X.expected(inv), late = X.daysLate(inv), say = (text, o) => Object.assign({ d, text }, o);
+    const h = X.habit(inv.cusId), d = X.expected(inv), late = X.daysLate(inv), p = X.promised(inv), say = (text, o) => Object.assign({ d, text }, o);
     if (inv.dispute) return say(T('In dispute. Not counted until it is settled.'));
-    if (h.stopped) return say(T('They have stopped paying. Not counted.'));
-    if (inv.promise && inv.promise.date >= today()) return say(T('They promised this day.'), { sure: true });
+    if (h.stopped && !d) return say(T('They have stopped paying. Not counted.'));
+    if (running(p)) return say(p.amount < X.balance(inv) - 0.005 ? T('They promised {a} on this day.', { a: FC.rm(p.amount) }) : T('They promised this day.'), { sure: true });
     if (!d) return say(T('{n} days late, longer than they have ever been. Not counted.', { n: late }));
     if (addDays(inv.due, Math.max(0, h.usual)) > today()) return say(!h.count ? T('A guess: no paid invoice yet, so the due date is used.') : h.usual > 0 ? T('Due {d}, plus the {n} days they usually take.', { d: FC.fShort(inv.due), n: h.usual }) : T('The due date. They usually pay on time.'));
     if (!late) return say(T('Due today. Now and then they are a few days late.'));
@@ -645,18 +699,19 @@
   // a building job can use a special, faster way to claim unpaid money in Malaysia (CIPAA)
   X.building = (c) => !!c && (c.trade === 'Construction' || /construct|contractor|builder|renovation|developer|pembinaan|kontraktor|工程|建筑|装修/i.test(c.name));
   /* Who to chase, most urgent first. Plain order, no score: stopped paying > broke a promise > promised for today > amount x days late.
-     group: now | check (a payment of theirs is on the statement and nobody has looked at it yet: X.checking) | wait (written to in the last 5 days, or a promise still to come) | hold (only disputed invoices) */
+     group: now | check (a payment of theirs is on the statement and nobody has looked at it yet: X.checking) | wait (written to in the last 5 days, called today without an answer, or a promise still to come) | hold (only disputed invoices) */
   X.chase = () => {
     const t = today(), pays = X.checking(), rank = (x) => (x.h.stopped ? 0 : x.promise && x.promise.state === 'broken' ? 1 : x.promise && x.promise.state === 'today' ? 2 : 3);
     return db.where('customers', (c) => c.type !== 'Counter').map((c) => {
       const h = X.habit(c.id), hold = h.open.filter((i) => i.dispute), late = h.open.filter((i) => X.daysLate(i) > 0 && !i.dispute).sort(FC.by((i) => i.due)); if (!late.length && !hold.length) return null;
-      const total = r2(sum(late, X.balance)), days = late.length ? X.daysLate(late[0]) : 0, all = late.flatMap((i) => (i.reminders || [])).sort(FC.by((r) => r.date, -1)), last = all[0] || null, sent = FC.uniq(all.map((r) => r.date + r.how)).length;
-      const pr = late.filter((i) => i.promise && !i.promise.kept).sort(FC.by((i) => i.promise.date, -1)), p0 = pr[0] && pr[0].promise, promise = p0 ? { date: p0.date, at: p0.at, who: p0.who, state: p0.date < t ? 'broken' : p0.date === t ? 'today' : 'open', amount: r2(sum(pr.filter((i) => i.promise.date === p0.date), X.balance)) } : null;
+      const total = r2(sum(late, X.balance)), days = late.length ? X.daysLate(late[0]) : 0, all = late.flatMap((i) => (i.reminders || [])).reverse().sort(FC.by((r) => r.date, -1)), last = all[0] || null, sent = FC.uniq(all.map((r) => r.date + r.how)).length;
+      // the newest promise; of a plan the next instalment, or everything that was missed. before: promises made earlier and not kept
+      const pr = late.map((i) => ({ i, p: X.promised(i) })).filter((x) => x.p && x.p.state !== 'kept'), pl = pr.filter((x) => x.p.plan), ps = pl.length ? pl.sort(FC.by((x) => x.p.date)) : pr.sort(FC.by((x) => x.p.date, -1)), p0 = ps[0], promise = p0 ? { date: p0.p.date, at: p0.i.promise.at, who: p0.i.promise.who, state: p0.p.state, plan: p0.p.plan, amount: r2(sum(ps.filter((x) => (pl.length && p0.p.state === 'broken' ? x.p.state === 'broken' : x.p.date === p0.p.date)), (x) => x.p.amount)) } : null, before = FC.uniq(late.flatMap((i) => ((i.promise || {}).old || []).map((o) => o.date))).length;
       const says = late.map((i) => i.saysPaid && i.saysPaid.date).filter(Boolean).sort().pop() || '', waitPaid = says && X.workdays(says, t) <= 3;
       let k = X.LADDER.reduce((a, s, n) => (days >= s.from ? n : a), 0), why = T('{n} days late', { n: days });
       if (promise && promise.state === 'broken' && k < X.LADDER.length - 1) { k += 1; why = T('A promise was not kept, so one step further'); } else if (total >= 50000 && X.LADDER[k].id === 'ask') { k += 1; why = T('A large amount: a call works better than a message'); }
-      const soon = last && diff(last.date, t) < 5, check = pays.get(c.id) || null, group = !late.length ? 'hold' : check ? 'check' : waitPaid || (promise && promise.state === 'open') || (soon && !(promise && promise.state !== 'open' && last.date < promise.date)) ? 'wait' : 'now';
-      return { c, h, late, hold, total, days, last, sent, promise, check, says: waitPaid ? says : '', step: X.LADDER[k], k, why, group };
+      const soon = last && (last.step === 'No answer' ? t < X.addWork(last.date, 1) /* nobody picked up: try again the next working day */ : diff(last.date, t) < 5), check = pays.get(c.id) || null, group = !late.length ? 'hold' : check ? 'check' : waitPaid || (promise && promise.state === 'open') || (soon && !(promise && promise.state !== 'open' && last.date < promise.date)) ? 'wait' : 'now';
+      return { c, h, late, hold, total, days, last, sent, promise, before, check, says: waitPaid ? says : '', step: X.LADDER[k], k, why, group };
     }).filter(Boolean).sort((a, b) => rank(a) - rank(b) || b.total * b.days - a.total * a.days);
   };
   /* may this sale go in the one monthly e-invoice, or does it need its own? LHDN e-Invoice Specific Guideline 4.10, section 3 */
@@ -683,7 +738,7 @@
     const mix = (...p) => Object.assign({}, w, { on: Object.assign({}, w.on, ...p.map((x) => x.on)), split: Object.assign({}, w.split, ...p.map((x) => x.split)) });
     const run = (patch) => { const f = X.forecast(13, mix(patch)); return { patch, week: r2(f.rows[at].close - base.low.close), gain: r2(f.low.close - base.low.close), low: f.low }; };
     const best = (l) => l.map((x) => Object.assign(x, run(x.patch))).filter((x) => x.week > 1).sort((a, b) => b.gain - a.gain || b.week - a.week);
-    const asked = nextWork(addDays(t, 7)), groups = FC.group(X.openInvoices().filter((i) => { const e = X.expected(i, w.late); return !i.dispute && !(w.skip || []).includes(i.cusId) && i.due < to && asked <= to && (!e || e > to); }), (i) => i.cusId);
+    const asked = nextWork(addDays(t, 7)), groups = FC.group(X.openInvoices().filter((i) => { const e = X.expected(i, w.late), p = X.promised(i); return !i.dispute && !(running(p) && p.plan) && !(w.skip || []).includes(i.cusId) && i.due < to && asked <= to && (!e || e > to); }), (i) => i.cusId);
     const chase = best(Object.keys(groups).map((c) => ({ kind: 'chase', ids: [c], amount: r2(sum(groups[c], X.balance)), patch: { on: Object.fromEntries(groups[c].map((i) => [i.id, i.due > asked ? nextWork(i.due) : asked])) } })));
     const bills = best(db.where('bills', (b) => X.billBalance(b) > 0.005 && !['Checking', 'On hold'].includes(b.status) && b.due >= t).map((b) => { const d = addDays(b.payOn || b.due, w.stretch || 0), next = nextWork(addDays(d, 14) > to ? addDays(d, 14) : addDays(to, 1)); return { kind: 'bill', id: b.id, from: d, date: next, days: diff(d, next), amount: X.billBalance(b), patch: { on: { [b.id]: next } } }; }).filter((x) => x.from <= to && x.days <= 35));
     const stages = best(X.toBill().filter((r) => r.j.status !== 'Cancelled' && r.b.when > t).map((r) => { const done = X.progress(r.j), full = r.b.when <= addDays(t, 7) || /deposit/i.test(r.b.name), share = full ? 1 : /after/i.test(r.b.name) ? 0 : done, amount = r2(r.b.amount * share); return { kind: 'stage', j: r.j.id, i: r.i, done, full: share === 1, amount, patch: { split: { [r.j.id + '#' + r.i]: { on: t, amount } } } }; }).filter((x) => x.amount > 0));
