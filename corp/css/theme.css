@@ -296,3 +296,6 @@ body.fc :is(button, a, summary, label, [role=button], [tabindex="0"]):focus-visi
 @media (max-width: 900px) { .nm > button, .nsub button { min-height: 44px; } }
 @media (pointer: coarse), (max-width: 900px) { .fmenu button { min-height: 44px; } .tright:has(> select) > .tsearch, .tright > .sto-cat { height: 44px; } .tright > .sto-cat + .fb.sm.only { width: 44px; height: 44px; } #fcPage select.adm-lv, #fcPage select.adm-role, .adm-lv.fix { min-height: 44px; height: 44px; } }
 @media (max-width: 760px), (pointer: coarse) { .adm-lv.fix { font-size: 16px; } }
+
+/* ---------- on a phone it looks like an app, not like a browser: no scroll bars ---------- */
+@media (max-width: 900px), (pointer: coarse) { html { scrollbar-gutter: auto; } html:root, html:root * { scrollbar-width: none; } html:root::-webkit-scrollbar, html:root *::-webkit-scrollbar { display: none; width: 0; height: 0; } }
