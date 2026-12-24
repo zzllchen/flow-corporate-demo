@@ -176,6 +176,7 @@
   const ls = {
     get(k, d) { try { const v = root.localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+    put(k, text) { try { root.localStorage.setItem(k, text); return true; } catch (e) { return false; } },
     del(k) { try { root.localStorage.removeItem(k); } catch (e) { /* nothing kept */ } },
   };
 

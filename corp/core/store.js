@@ -8,22 +8,24 @@
     'projects', 'tasks', 'time', 'suppliers', 'requests', 'orders', 'compares', 'moves', 'counts', 'assets', 'leaves', 'attendance', 'claims', 'payruns', 'jobs', 'candidates', 'onboarding',
     'campaigns', 'posts', 'forms', 'broadcasts', 'announcements', 'documents', 'meetings', 'tickets', 'approvals', 'bookings', 'notes', 'bankLines', 'log'];
   const key = () => FC.edition.storage + '-db-v1', prefKey = () => FC.edition.storage + '-prefs';
-  let D = null, timer = 0, full = false;
+  let D = null, timer = 0, full = false, text = '', ahead = false;      // text: the records as this page last read or wrote them. ahead: a newer Flow, in another tab, has already put them in a shape this page does not know
 
   const blank = () => { const o = { v: 1, seq: {}, settings: {} }; COLLECTIONS.forEach((c) => { o[c] = []; }); return o; };
   function fill(d) { const b = blank(); Object.keys(b).forEach((k) => { if (d[k] == null) d[k] = b[k]; }); return d; }
 
   function load() {
     const kept = ls.get(key(), null);
-    D = kept && kept.v === 1 ? fill(kept) : null;
+    D = kept && kept.v === 1 ? fill(kept) : null; ahead = !!kept && kept.v > 1; text = D ? JSON.stringify(D) : '';
     return !!D;
   }
   function flush() {
     clearTimeout(timer); timer = 0;
-    if (!D) return;
-    full = !ls.set(key(), D);
+    if (!D || ahead) return;
+    text = JSON.stringify(D); full = !ls.put(key(), text); if (full) text = '';
     if (full) emit('storage-full');
   }
+  /* the page goes away: only what this page changed is written, so an old page in another tab can't put its old records over newer ones */
+  function settle() { if (timer || (D && JSON.stringify(D) !== text)) flush(); }
   const save = () => { if (!timer) timer = setTimeout(flush, 250); };
   let quiet = 0, pending = false;
   function changed() { save(); if (quiet) { pending = true; return; } emit('change'); }
@@ -87,11 +89,11 @@
   const wipe = () => { ls.del(key()); ls.del(prefKey()); D = null; P = {}; };
 
   if (root.addEventListener) {
-    root.addEventListener('pagehide', flush);
-    root.addEventListener('storage', (e) => { if (e.key === key() && e.newValue) { try { D = fill(JSON.parse(e.newValue)); Object.keys(index).forEach((k) => delete index[k]); emit('change'); } catch (err) { /* half-written: the next one is read */ } } });      // the same company open in two tabs
+    root.addEventListener('pagehide', settle);
+    root.addEventListener('storage', (e) => { if (e.key === key() && e.newValue) { try { const d = JSON.parse(e.newValue); if (d.v > 1) { ahead = true; if (root.FlowUpdate) root.FlowUpdate.ask(); return; } D = fill(d); text = JSON.stringify(D); Object.keys(index).forEach((k) => delete index[k]); emit('change'); } catch (err) { /* half-written: the next one is read */ } } });      // the same company open in two tabs
   }
 
-  FC.db = { COLLECTIONS, load, flush, all, get, where, find, add, set, del, newId, nextNo, settings, setSettings, log, history, replace, snapshot, restore, size, batch, blank, changed, wipe, ready: () => !!D, isFull: () => full };
+  FC.db = { COLLECTIONS, load, flush, settle, isAhead: () => ahead, all, get, where, find, add, set, del, newId, nextNo, settings, setSettings, log, history, replace, snapshot, restore, size, batch, blank, changed, wipe, ready: () => !!D, isFull: () => full };
   FC.pref = pref; FC.setPref = setPref; FC.loadPrefs = loadPrefs;
   if (typeof module !== 'undefined' && module.exports) module.exports = FC.db;
 })(typeof window !== 'undefined' ? window : globalThis);

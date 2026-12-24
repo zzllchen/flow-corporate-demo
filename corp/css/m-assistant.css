@@ -38,11 +38,16 @@
   .ass-t { font-size: 13.4px; } .ass-tools .fb.sm.only { width: 38px; } .ass-wrap.ass-in { height: calc(93vh - 170px); height: calc(93dvh - 110px); } .ass-panel .pbody { padding: 12px 16px 12px; }
   .ass-kinds { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; } .ass-kinds button { flex: none; width: 112px; min-height: 76px; } .ass-do .fb { flex: 1; height: 46px; } .ass-do .fb.primary { flex: 1 1 100%; order: -1; } .ass-draft { padding: 14px !important; font-size: 16px; } .ass-can { grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 16px; }
 }
+/* upright: title and chat share the room between the two bars, so the box stays clear of the lower one when the title takes two lines */
+@media (max-width: 900px) and (min-height: 501px) {
+  .ass-page:has(.ass-wrap) { display: flex; flex-direction: column; height: calc(100vh - var(--topb, 56px) - 92px - var(--low)); height: calc(100dvh - var(--topb, 56px) - 92px - var(--low)); } .ass-page .ass-wrap { flex: 1 1 0; height: auto; min-height: 0; }
+  .ass-page:has(.ass-wrap) h1 { white-space: nowrap; } .ass-page:has(.ass-wrap) .pacts .fb:not(.only) .ic { display: none; }
+}
 /* a phone on its side: the chat fits between the two bars, so the box is in sight */
 @media (max-height: 500px) { .ass-wrap { height: calc(100vh - 140px); height: calc(100dvh - 140px); min-height: 240px; } }
 @media (max-height: 500px) and (max-width: 900px) {      /* 184 = top bar 56, title row 56, bottom bar with a little air 72 */
-  #fcPage:has(.ass-page .ass-wrap) { padding-top: 8px; padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } .ass-page:has(.ass-wrap) { gap: 8px; }
-  .ass-page .ass-wrap { height: calc(100vh - 188px); height: calc(100dvh - 188px - env(safe-area-inset-bottom, 0px)); min-height: 120px; gap: 8px; }
+  #fcPage:has(.ass-page .ass-wrap) { padding-top: 8px; padding-bottom: calc(67px + var(--low)); } .ass-page:has(.ass-wrap) { gap: 8px; }
+  .ass-page .ass-wrap { height: calc(100vh - 183px - var(--low)); height: calc(100dvh - 183px - var(--low)); min-height: 120px; gap: 8px; }
   .ass-page .ass-hello { padding: 0; } .ass-page .ass-hello .mk { display: none; } .ass-page .ass-hello h2 { display: none; } .ass-page .ass-start { gap: 8px; } .ass-page .ass-start button { padding: 7px 14px; } .ass-page .ass-start button:nth-child(n + 5) { display: none; }
 }
 /* inside the side or bottom panel the chat is as tall as the panel, whatever the screen (after the rules above, so it wins) */
@@ -97,12 +102,12 @@ body.ass-kb #fcTabs, body.ass-kb .ass-hello .mk, body.ass-kb .ass-under { displa
 @media (max-width: 1240px) { .adm-mods { columns: 2; } .adm-time { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1080px) { .adm-try { position: static; } }
 @media (min-width: 761px) and (max-width: 1240px) { .ass-kinds { grid-template-columns: repeat(4, minmax(0, 1fr)); } .adm-faces { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 900px) { .adm-back { bottom: calc(78px + env(safe-area-inset-bottom)); } }
+@media (max-width: 900px) { .adm-back { bottom: calc(73px + var(--low)); } }
 @media (min-width: 761px) { #fcPage .adm-pick { max-width: 320px; } }
 @media (max-width: 760px) { .adm-mods { columns: 1; } .adm-time > div span { min-height: 0; } .adm-faces { grid-template-columns: repeat(2, minmax(0, 1fr)); } .adm-faces button { padding: 10px; gap: 9px; } .adm-faces button > .ic { display: none; } .adm-plan { grid-template-columns: minmax(0, 1fr); padding: 20px 17px; gap: 16px; } .adm-price b { font-size: 15.5px; } .adm-price > div { padding: 12px; } .adm-hold { display: none; } .adm-step { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 38px; padding-bottom: 10px; border-bottom: 1px solid #eef2f9; } .adm-step select:last-of-type { grid-column: 2 / 5; grid-row: 2; } .adm-step .fb { grid-column: 4; grid-row: 1; } .adm-kv { grid-template-columns: minmax(96px, 36%) minmax(0, 1fr); } .adm-ready > div { padding-left: 0; } #fcPage select.adm-role { max-width: 140px; } #fcPage .mbadge select.adm-role { max-width: 172px; } .adm-hot .irow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; } .adm-hot .irow > .fb { grid-column: 2; justify-self: start; } .adm-rl .irow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; } .adm-rl .irow > div { display: contents; } .adm-rl .irow > div > small { grid-column: 1 / -1; grid-row: 2; } .adm-rl .irow > div > b { align-self: center; } .adm-legend { gap: 8px; } .adm-legend span { width: 100%; } .adm-file { flex: none; } }
 /* a step of a rule on a phone: when, the amount and who, each the full width, so no word is cut in any language */
 @media (max-width: 460px) { .adm-step > :nth-child(2) { grid-column: 2 / 4; } .adm-step > .frm { grid-column: 2 / 5; } .adm-step select:last-of-type:not(:nth-child(2)) { grid-column: 2 / 5; grid-row: auto; } .adm-step > span:empty { display: none; } }
-body:has(> .adm-back) > .toasts { bottom: 84px; } @media (max-width: 900px) { body:has(> .adm-back) > .toasts { bottom: 142px; } }
+body:has(> .adm-back) > .toasts { bottom: 84px; } @media (max-width: 900px) { body:has(> .adm-back) > .toasts { bottom: calc(137px + var(--low)); } }
 .adm-mod .switch::before, .ass-claude .switch::before { content: ""; position: absolute; inset: -9px -6px; }
 /* ---------- the search box's keys (corp/core/shell.js) ---------- */
 .cmdfoot { font-size: 13px; gap: 18px; } .cmdfoot span { display: inline-flex; align-items: center; gap: 6px; } .cmdfoot kbd { font-size: 13px; font-weight: 600; line-height: 1; font-family: inherit; min-width: 24px; height: 22px; display: inline-grid; place-items: center; padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: #fff; color: var(--ink-2); }

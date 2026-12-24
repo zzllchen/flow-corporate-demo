@@ -125,6 +125,7 @@ body.fc .ff.bad :is(input, select, textarea) { border-color: #d92d20; background
 dialog.fpanel { border-radius: 12px 0 0 12px; box-shadow: -12px 0 40px -20px rgba(17, 27, 46, .25); }
 dialog.fpanel.center { border-radius: 12px; }
 dialog::backdrop { background: rgba(17, 27, 46, .32); backdrop-filter: none; }
+dialog:not([open]) { display: none; } dialog.flat { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; display: block; padding: 0; border: 0; background: #fff; color: var(--ink); box-shadow: 0 0 0 200vmax rgba(17, 27, 46, .32); }      /* a phone that has no window of this kind: the same sheet, put over the page by hand */
 @media screen { html:has(dialog[open]) { background: #abb0b7; } html:has(dialog[open]) > body.fc { min-height: 100vh; } } @media screen and (min-width: 761px) { html:has(dialog.fpanel:not(.center)[open]):not(:has(dialog.center[open], dialog.cmd[open])) { background: #fff; } }      /* the room kept for the scroll bar is as dark as the page beside it */
 .fmenu { border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 12px 32px -12px rgba(17, 27, 46, .22); }
 dialog.cmd { border-radius: 12px; }
@@ -219,9 +220,9 @@ body.fc { font-size: 15px; line-height: 1.5; }
 
 /* the New sheet on a phone: big targets, two or three beside each other, by department */
 .newg { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
-.newg button { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: 14px; font-weight: 560; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: normal; text-align: left; }
+.newg button { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: 14px; font-weight: 560; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: normal; text-align: left; }
 .newg button:active { background: var(--blue-50); } .newg .iic { width: 28px; height: 28px; border-radius: 8px; } .newg .iic .ic { width: 16px; height: 16px; } .newg button > span:last-child { min-width: 0; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
-.newsheet .sect > h4 { color: var(--muted); font-size: 13px; font-weight: 600; }
+.newsheet .sect > h4 { color: var(--muted); font-size: 13px; font-weight: 600; } .newsheet .pbody { padding-top: 12px; padding-bottom: calc(14px + max(var(--low), env(safe-area-inset-bottom))); }
 body.fc button, body.fc a, body.fc label, body.fc select, body.fc summary { touch-action: manipulation; }
 @media (max-width: 760px), (pointer: coarse) { body.fc input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), body.fc textarea, body.fc select { font-size: 16px !important; } }      /* an iPhone zooms in on anything smaller, and stays zoomed */
 /* a list to choose from: white with our own small arrow. The phone's own look is grey and different on every make. A colour given to it (Roles, something still to fill in) stays */
@@ -230,7 +231,13 @@ body.fc button, body.fc a, body.fc label, body.fc select, body.fc summary { touc
   body.fc.fc #fcPage select.adm-lv { padding-left: 8px; padding-right: 20px !important; background-position: right 5px center !important; background-size: 12px !important; } @media (max-width: 760px) { body.fc.fc #fcPage select.adm-lv { padding-right: 27px !important; background-position: right 9px center !important; } #fcPage .adm-rl .adm-lv { min-width: 84px; min-height: 44px; } }
 }
 input:placeholder-shown { text-overflow: ellipsis; }
-@supports (-webkit-touch-callout: none) { @media (max-width: 900px) { #fcTabs { padding-bottom: max(12px, env(safe-area-inset-bottom)); } } }      /* iPhone: the last few millimetres of the screen belong to Safari */
+.verline { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--faint); overflow-wrap: anywhere; min-height: 3em; white-space: pre-line; }      /* the version panel */
+
+/* the last few millimetres of the screen belong to the phone: Safari's own bar comes back when they are touched, and the line at the bottom is for going home. --low is the room
+   under the buttons of the bar; everything that stands on the bar counts with it */
+body.fc { --low: 5px; } @media (pointer: coarse) { body.fc { --low: 12px; } }
+@supports (-webkit-touch-callout: none) { @media (min-height: 501px) { body.fc { --low: 24px; } @media (display-mode: standalone) { body.fc { --low: 20px; } } } }
+@media (max-width: 900px) { #fcTabs { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; padding-bottom: max(var(--low), calc(5px + env(safe-area-inset-bottom))); } }
 
 /* the slim menu (panel button, top left): headings become thin lines, nothing is ever cut */
 body.mini .ngroup { font-size: 0; height: 1px; padding: 0; margin: 10px 16px; background: var(--line); overflow: hidden; }

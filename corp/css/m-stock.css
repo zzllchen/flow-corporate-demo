@@ -51,7 +51,7 @@
 .sto-wbig { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .sto-wbig > b { font-size: 32px; font-weight: 760; letter-spacing: -.03em; line-height: 1.1; } .sto-wbig > span { color: var(--muted); font-size: 15px; } .sto-cheap .sto-line { color: inherit; }
 @media (max-width: 1340px) { .sto-row { grid-template-columns: 20px minmax(150px, 1fr) 100px 108px 128px 100px 84px; gap: 0 13px; } .sto-way, .sto-hd span:nth-child(4) { display: none; } .sto-buy.noamt .sto-row { grid-template-columns: 20px minmax(150px, 1fr) 110px 110px 130px; } }
 @media (max-width: 1080px) { .sto-watch { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 900px) { .fcard.sto-buy { --edge: 16px; } .sto-sum { bottom: calc(58px + env(safe-area-inset-bottom)); } }
+@media (max-width: 900px) { .fcard.sto-buy { --edge: 16px; } .sto-sum { bottom: calc(53px + var(--low)); } }
 /* the columns of "What to buy" need about 810 px: under that (small laptops, tablets, phones) each item stacks. ".sto-buy .sto-row" so that theme.css does not put the columns back */
 @media (max-width: 1150px) {
   .sto-hd { display: none; } .sto-row .sto-days { display: inline-grid; grid-template-columns: auto 64px; align-items: center; gap: 8px; min-width: 0; }
@@ -79,5 +79,4 @@
 /* a phone on its side, a short phone, a tablet or small laptop: bars that stay put would leave no room for the list, so the total comes after the last item */
 @media (max-height: 500px) { .sto-top { position: static; } }
 @media (max-height: 600px), (min-width: 761px) and (max-height: 860px) { .sto-sum { position: static; box-shadow: none; } }
-@supports (-webkit-touch-callout: none) { @media (max-width: 900px) and (min-height: 501px) { .sto-sum { bottom: calc(53px + max(12px, env(safe-area-inset-bottom))); } } }      /* iPhone: the bottom bar is taller there (theme.css) */
 @media (pointer: coarse) { .sto-step { height: 44px; } .sto-step button { width: 40px; } #fcPage .sto-row .sto-step input { width: 46px; } .sto-cat { height: 44px; } .sto-tick { position: relative; } .sto-tick::after { content: ""; position: absolute; inset: -12px -8px -12px -14px; } .sto-sup .flink { display: inline-flex; align-items: center; min-height: 40px; margin-block: -8px; } }

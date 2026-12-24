@@ -327,9 +327,9 @@
   /* the text of a PDF with its places, read on this device. Most banks lock their statements: the password is asked for, used once and kept nowhere */
   /* the pieces of text of every page, with their places. why = 'locked' (it has a password) | 'big' | 'long' | 'broken' */
   async function pdfPages(file, o) {
-    const p = o || {}, pages = []; let doc; if (file.size > 2e7) return { why: 'big', pages };
-    try { await root.Lazy.need('pdf'); doc = await root.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password: p.password || undefined, isEvalSupported: false }).promise; if (doc.numPages > (p.max || 150)) return { why: 'long', pages };
-      for (let n = 1; n <= doc.numPages; n++) { const page = await doc.getPage(n); pages.push((await page.getTextContent()).items.filter((x) => x.str).map((x) => ({ s: x.str, x: x.transform[4], y: x.transform[5], w: x.width, h: x.height || Math.abs(x.transform[3]) }))); page.cleanup(); } return { why: '', pages };
+    const p = o || {}, pages = [], stay = (s) => { if (root.FlowUpdate) root.FlowUpdate.hold(s * 1000); }; let doc; if (file.size > 2e7) return { why: 'big', pages };      // stay: the app does not renew itself while a file is being read (corp/core/update.js)
+    try { stay(60); await root.Lazy.need('pdf'); doc = await root.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password: p.password || undefined, isEvalSupported: false }).promise; if (doc.numPages > (p.max || 150)) return { why: 'long', pages };
+      for (let n = 1; n <= doc.numPages; n++) { stay(20); const page = await doc.getPage(n); pages.push((await page.getTextContent()).items.filter((x) => x.str).map((x) => ({ s: x.str, x: x.transform[4], y: x.transform[5], w: x.width, h: x.height || Math.abs(x.transform[3]) }))); page.cleanup(); } return { why: '', pages };
     } catch (e) { if (e && e.name === 'PasswordException') return { why: 'locked', pages }; console.warn('The PDF could not be opened', e); return { why: 'broken', pages }; } finally { if (doc) doc.destroy(); }
   }
   let reading = false;                                           // a long statement takes a while on a phone: it says so, and a second tap does not start it twice

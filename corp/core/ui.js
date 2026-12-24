@@ -75,7 +75,17 @@
 
   /* what a page remembers while the app is open (chosen filter, search words) */
   const memory = {};
-  const state = (k, d) => memory[k] || (memory[k] = Object.assign({}, d)), forget = () => Object.keys(memory).forEach((k) => { delete memory[k]; });      // forget: a fresh demo shows nothing of the last one
+  /* when the app has just replaced itself with a newer version (update.js), the page finds its filters, tabs and unsent words again: once, and only right after. From then on they go along
+     with every new page of this tab: Back then loads a page anew too, and the next version may come before a page with unsent words was opened again. Not when the person loads the
+     page again on purpose: that gives a clean one, as always, with today's date */
+  const kept = (() => { try { const s = root.sessionStorage, k = JSON.parse(s.getItem('flowcorp-keep')); s.removeItem('flowcorp-keep'); const n = root.performance.getEntriesByType('navigation')[0]; return k && Math.abs(Date.now() - k.at) < 600000 && !(k.left && n && n.type === 'reload') ? k : null; } catch (e) { return null; } })(), again = (kept && kept.state) || {};
+  let used = null; const state = (k, d) => { if (used) used.add(k); return memory[k] || (memory[k] = Object.assign({}, d, again[k])); }, forget = (l) => [memory, again].forEach((o) => (l || Object.keys(o)).forEach((k) => { delete o[k]; }));      // forget: a fresh demo shows nothing of the last one
+  /* for shell.js. drawing: notes what a page asks for while it is drawn. anew: draws it once more without those, and gives them back when that did not help either */
+  const drawing = (f) => { used = new Set(); return f(); };
+  const anew = (f) => { const l = Array.from(used || []), was = [memory, again].map((o) => l.filter((k) => o[k]).map((k) => [k, o[k]])); forget(l); try { return f(); } catch (e) { [memory, again].forEach((o, i) => was[i].forEach(([k, v]) => { o[k] = v; })); throw e; } };
+  const simple = (v, deep) => v == null || typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v) || (deep < 6 && typeof v === 'object' && [Object.prototype, Array.prototype].includes(Object.getPrototypeOf(v)) && Object.values(v).every((x) => simple(x, deep + 1)));
+  const pack = () => { const o = {}, both = Object.assign({}, again, memory); Object.keys(both).forEach((k) => { o[k] = Object.fromEntries(Object.entries(both[k]).filter(([n, v]) => n !== 'busy' && simple(v, 0))); }); return o; }, working = () => Object.values(memory).some((s) => s.busy === true);
+  if (kept) root.addEventListener('pagehide', () => { try { root.sessionStorage.setItem('flowcorp-keep', JSON.stringify({ at: Date.now(), left: !!(FC.started && FC.started()), hash: root.location.hash, y: root.scrollY, state: pack() })); } catch (e) { /* no room: nothing is kept */ } });
 
   /* ---------- table: sorts, searches, filters; turns into cards on a phone ----------
      cols: { label, key | get (value for sorting and search), cell (what is drawn), right, width, main (title on a phone), meta (second line on a phone), amount (right side on a phone), badge, hide: 'm' (tablet) } */
@@ -148,6 +158,13 @@
     return () => { const now = doc.activeElement; if (now && now !== doc.body && now.tagName !== 'DIALOG') return; const m = all(), t = m.filter((e) => say(e) === name)[k] || m[n]; if (!t) return; t.focus({ preventScroll: true }); if (text) try { t.setSelectionRange(t.value.length, t.value.length); } catch (e) { /* a date or number box has no caret */ } };
   }
 
+  /* a double tap: the second tap lands on whatever the first one has just opened, on "Run payroll" in the New list for example. A second tap on the same spot, right after something opened, does nothing.
+     A mouse counts its clicks itself (detail): there only the second one of a double click is dropped, somebody quick may press the next button at once */
+  let finger = null, opened = null;
+  const opens = () => { opened = finger && { x: finger.x, y: finger.y, at: Date.now() }; }, echo = (e) => !!opened && Date.now() - opened.at < 600 && Math.hypot(e.clientX - opened.x, e.clientY - opened.y) < 24;
+  doc.addEventListener('pointerdown', (e) => { finger = { x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' }; }, true);
+  doc.addEventListener('click', (e) => { if (e.detail > (finger && finger.mouse ? 1 : 0) && echo(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
   function panel(o) {                                   // { title, sub, body: (api) => node | [], foot: (api) => node | [], wide, center, onclose, class, live }
     const d = h('dialog', { class: 'fpanel' + (o.wide ? ' wide' : '') + (o.center ? ' center' : '') + (o.class ? ' ' + o.class : '') });
     const titleEl = h('div', { class: 'ph-t' }), bodyEl = h('div', { class: 'pbody' }), footEl = h('div', { class: 'pfoot' });
@@ -163,14 +180,14 @@
     }
     let off = null, done = false;
     d.addEventListener('click', (e) => { if (done && !(e.target.closest && e.target.closest('.toasts'))) { e.preventDefault(); e.stopPropagation(); } }, true);      // while the panel slides away its buttons are dead: a second tap on Save must not save twice
-    function close(v) { if (done) return; done = true; if (menuOff) menuOff(); if (off) off(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); d.classList.add('out'); setTimeout(() => { if (toastBox && d.contains(toastBox)) { (stack.length ? stack[stack.length - 1].el : doc.body).append(toastBox); lift(); } d.close(); d.remove(); if (back) back(); }, 170); if (o.onclose) o.onclose(v); }
+    function close(v) { if (done) return; done = true; if (menuOff) menuOff(); if (off) off(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); d.classList.add('out'); setTimeout(() => { if (toastBox && d.contains(toastBox)) { (stack.length ? stack[stack.length - 1].el : doc.body).append(toastBox); lift(); } if (d.close) d.close(); d.remove(); if (back) back(); FC.emit('panel-gone'); }, 170); if (o.onclose) o.onclose(v); }
     d.append(h('div', { class: 'pin' }, h('header', { class: 'phd' }, titleEl, o.tools ? h('div', { class: 'ph-x' }, o.tools) : null, btn('', { icon: 'x', kind: 'plain', label: 'Close', onclick: () => close() })), bodyEl, footEl));
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
     d.addEventListener('close', () => close());                 // the back gesture of an Android phone can shut a panel without asking: it still has to leave the list and tell its owner
     let downOn = null;
     d.addEventListener('pointerdown', (e) => { downOn = e.target; });
     d.addEventListener('click', (e) => { if (e.target === d && downOn === d && !o.hold) close(); });
-    doc.body.append(d); paint(); d.showModal(); stack.push(api); if (toastBox && toastBox.childNodes.length) { d.append(toastBox); lift(); }      // a message with Undo stays in reach when a panel opens right after it
+    doc.body.append(d); paint(); try { d.showModal(); } catch (e) { d.classList.add('flat'); d.setAttribute('open', ''); } stack.push(api); opens(); if (toastBox && toastBox.childNodes.length) { d.append(toastBox); lift(); }      // a message with Undo stays in reach when a panel opens right after it
     titleEl.setAttribute('tabindex', '-1');
     const auto = bodyEl.querySelector('[autofocus]'); if (auto && !narrow()) auto.focus(); else titleEl.focus({ preventScroll: true });
     fitKeys();
@@ -239,8 +256,8 @@
     };
     const turned = () => { if (anchor.isConnected) place(); else gone(); };
     const gone = () => { m.remove(); menuOff = null; doc.removeEventListener('pointerdown', out, true); doc.removeEventListener('keydown', esc, true); root.removeEventListener('resize', turned); if (vv) vv.removeEventListener('resize', turned); };
-    place(); menuOff = gone; root.addEventListener('resize', turned); if (vv) vv.addEventListener('resize', turned);
-    const out = (e) => { if (!m.contains(e.target)) gone(); };
+    place(); opens(); menuOff = gone; root.addEventListener('resize', turned); if (vv) vv.addEventListener('resize', turned);
+    const out = (e) => { if (!m.contains(e.target) && !echo(e)) gone(); };
     const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); gone(); anchor.focus(); } if (e.key === 'Tab') { e.preventDefault(); gone(); anchor.focus(); } if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const b = Array.from(m.querySelectorAll('button')), i = b.indexOf(doc.activeElement); b[(i + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus(); } };
     setTimeout(() => { if (menuOff !== gone) return; doc.addEventListener('pointerdown', out, true); doc.addEventListener('keydown', esc, true); }, 0);
     const f = m.querySelector('button'); if (f) f.focus({ preventScroll: true });
@@ -373,12 +390,12 @@
   const historyOf = (ref) => { const l = db.history(ref).slice(0, 12); return l.length ? timeline(l.map((x) => ({ icon: x.ai ? 'spark' : x.kind === 'approval' ? 'check' : 'clock', title: T(x.text, x.vars), when: `${FC.emp(x.by) || 'Flow'} · ${FC.ago(x.at)}` }))) : null; };
 
   /* files made on this device */
-  function download(name, data, type) { const b = data instanceof Blob ? data : new Blob([data], { type: type || 'text/plain' }); const a = h('a', { href: URL.createObjectURL(b), download: name }); doc.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }      // an iPhone asks "Download?" first: the file must still be there when the answer comes
+  function download(name, data, type) { if (root.FlowUpdate) root.FlowUpdate.hold(60000); const b = data instanceof Blob ? data : new Blob([data], { type: type || 'text/plain' }); const a = h('a', { href: URL.createObjectURL(b), download: name }); doc.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }      // an iPhone asks "Download?" first: the file must still be there when the answer comes
   const csv = (rows) => '﻿' + rows.map((r) => r.map((c) => { let t = String(c == null ? '' : c); if (/^[=+\-@\t\r\n＝＋－＠]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t; return /[",;\t\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }).join(',')).join('\r\n');       // a cell that starts with = + - @ or a tab could run as a formula in Excel: made plain text
   const saveCsv = (name, rows) => { download(name + '.csv', csv(rows), 'text/csv;charset=utf-8'); toast('Saved to your Downloads'); };
   async function copy(text, done) { try { await root.navigator.clipboard.writeText(text); } catch (e) { const t = h('textarea', { class: 'offscreen', readonly: true }); t.value = text; (stack.length ? stack[stack.length - 1].el : doc.body).append(t); t.focus({ preventScroll: true }); t.select(); t.setSelectionRange(0, t.value.length); doc.execCommand('copy'); t.remove(); } toast(done || 'Copied'); }
   const wa = (phone, text) => { const n = (db.settings().demo ? '' : String(phone || '')).replace(/\D/g, '').replace(/^0/, '60'); root.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); };
   const mail = (to, subject, body) => root.open(`mailto:${db.settings().demo ? '' : encodeURIComponent(String(to || '').trim()).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`);      // the address is encoded, so an imported one can't add a hidden receiver
 
-  Object.assign(FC, { narrow, ui: { place, btn, linkBtn, word, pill, toneOf, tag, demo, aiTag, avatar, person, people, card, note, empty, kv, bar, raw, page, kpis, segments, state, forget, table, setFilter, panel, closeAll, confirm, toast, undoable, menu, form, formPanel, board, timeline, historyOf, download, csv, saveCsv, copy, wa, mail, hue, initials, stack } });
+  Object.assign(FC, { narrow, ui: { place, btn, linkBtn, word, pill, toneOf, tag, demo, aiTag, avatar, person, people, card, note, empty, kv, bar, raw, page, kpis, segments, state, forget, drawing, anew, pack, working, kept, table, setFilter, panel, closeAll, confirm, toast, undoable, menu, form, formPanel, board, timeline, historyOf, download, csv, saveCsv, copy, wa, mail, hue, initials, stack } });
 })(window);

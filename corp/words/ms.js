@@ -1162,6 +1162,7 @@
     "not sent yet": "belum dihantar",
     "due today": "perlu dibayar hari ini",
     "due {d}": "perlu dibayar {d}",
+    "arrives {d}": "dijangka tiba {d}",
     "Days late on the last {n} paid invoices: {l}": "Hari lewat bagi {n} invois terakhir yang dibayar: {l}",
     "payments": "bayaran",
     "Likely paid": "Dijangka dibayar",
@@ -7811,5 +7812,16 @@
     "no reason given": "tiada sebab diberikan",
     "{item}: what came is already billed on {n}": "{item}: yang sudah diterima telah ada dalam bil {n}",
     "{who}: {a} of unpaid leave in {m} is still to be taken off": "{who}: {a} cuti tanpa gaji pada {m} masih perlu dipotong",
+    "Updated to the newest version": "Dikemas kini kepada versi terbaharu",
+    "Looking for a newer version": "Mencari versi yang lebih baharu",
+    "This is the newest version": "Ini versi terbaharu",
+    "Version {v} is ready": "Versi {v} sudah sedia",
+    "Get version {v}": "Dapatkan versi {v}",
+    "Getting the new version": "Sedang memuat turun versi baharu",
+    "No internet right now": "Tiada internet sekarang",
+    "That did not work. Try again in a minute.": "Tidak berjaya. Cuba lagi sebentar nanti.",
+    "This browser keeps nothing. The company on the screen now is lost when you update.": "Pelayar ini tidak menyimpan apa-apa. Data syarikat di skrin sekarang akan hilang selepas kemas kini.",
+    "The update has to wait: the browser is out of space. Remove some pictures first.": "Kemas kini perlu menunggu: pelayar kehabisan ruang. Buang beberapa gambar dahulu.",
+    "Try again": "Cuba lagi"
   });
 })(typeof window !== 'undefined' ? window : globalThis);

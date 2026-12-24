@@ -16,11 +16,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<style>.bootbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:100;max-width:440px;margin:0 auto;padding:14px 16px;border:1px solid #c6d0e6;border-radius:12px;background:#fff;color:#0d1b3e;box-shadow:0 10px 30px -10px rgba(17,27,46,.35);font:15px/1.45 system-ui,sans-serif;text-align:center}.bootbar button{display:block;width:100%;height:44px;margin-top:10px;border:0;border-radius:10px;background:var(--blue,#1f4ad8);color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer}#btnDemo.waiting,#btnNoLogin.waiting{opacity:.6;cursor:progress}#loginLogo:not([src]){visibility:hidden}</style>
+<style>.bootbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:100;max-width:440px;margin:0 auto;padding:14px 16px;border:1px solid #c6d0e6;border-radius:12px;background:#fff;color:#0d1b3e;box-shadow:0 10px 30px -10px rgba(17,27,46,.35);font:15px/1.45 system-ui,sans-serif;text-align:center}.bootbar button{display:block;width:100%;height:44px;margin-top:10px;border:0;border-radius:10px;background:var(--blue,#1f4ad8);color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer}#btnDemo.waiting,#btnNoLogin.waiting{opacity:.6;cursor:progress}#loginLogo:not([src]){visibility:hidden}.renewed body.locked .login{visibility:hidden}</style>
 <script>
 /* Runs before anything else has arrived, in words any old browser can read. A tap on the welcome page while the programme is still coming over a slow
    line is kept and done when it is here (corp/start.js calls flowReady); a browser that is too old, or a file that never came, is said in plain words. */
 (function () {
+  /* the app has just replaced itself with a newer version (corp/core/update.js): the welcome page does not flash by before the page that was open is back */
+  var html = document.documentElement, calm = function () { html.classList.remove('renewed'); }; if (/[?&]v=\d/.test(location.search)) { html.classList.add('renewed'); setTimeout(calm, 5000); }
   var ready = false, tapped = null, name = '', lost = false, old = !window.HTMLDialogElement || !Element.prototype.replaceChildren;
   /* the word lists may be what is missing, so these few are here: the language chosen last time, or else the phone's own */
   var W = { ms: ['Pelayar ini terlalu lama untuk Flow. Kemas kini telefon atau pelayar anda, kemudian buka halaman ini semula.', 'Flow tidak dibuka sepenuhnya. Semak internet anda, kemudian muat semula.', 'Muat semula', 'Sedang dibuka…'],
@@ -38,7 +40,7 @@
     window.addEventListener('load', function () { rest.forEach(function (x) { var t = document.createElement('script'); t.src = files[x]; t.onload = function () { if (window.FC && FC.lang && FC.lang() === x && FC.refresh) FC.refresh(); }; document.head.appendChild(t); }); });
   };
   function say(text, again) {
-    if (!document.body || document.getElementById('bootBar')) return;
+    calm(); if (!document.body || document.getElementById('bootBar')) return;
     var box = document.createElement('div'); box.id = 'bootBar'; box.className = 'bootbar'; box.setAttribute('role', 'alert'); box.appendChild(document.createTextNode(text));
     if (again) { var b = document.createElement('button'); b.type = 'button'; b.textContent = word(2); b.onclick = function () { location.reload(); }; box.appendChild(b); }
     document.body.appendChild(box);
@@ -51,7 +53,7 @@
   document.addEventListener('DOMContentLoaded', function () { if (old) say(word(0)); });
   window.addEventListener('load', function () { if (!old && (lost || !ready)) say(word(1), true); });
   window.flowReady = function () {
-    ready = true;
+    ready = true; calm();
     ['btnGoogle', 'btnMicrosoft'].forEach(function (id) { document.getElementById(id).disabled = false; });
     if (tapped) { tapped.classList.remove('waiting'); tapped.textContent = name; tapped.click(); tapped = null; }
   };
@@ -59,19 +61,19 @@
 </script>
 <link rel="stylesheet" href="css/style.css?v=149">
 <link rel="stylesheet" href="css/cards.css?v=160">
-<link rel="stylesheet" href="corp/css/corp.css?v=16">
-<link rel="stylesheet" href="corp/css/m-marketing.css?v=16">
-<link rel="stylesheet" href="corp/css/m-sales.css?v=16">
-<link rel="stylesheet" href="corp/css/m-quotes.css?v=16">
-<link rel="stylesheet" href="corp/css/m-operations.css?v=16">
-<link rel="stylesheet" href="corp/css/m-stock.css?v=16">
-<link rel="stylesheet" href="corp/css/m-hr.css?v=16">
-<link rel="stylesheet" href="corp/css/m-pay.css?v=16">
-<link rel="stylesheet" href="corp/css/m-finance.css?v=16">
-<link rel="stylesheet" href="corp/css/m-money.css?v=16">
-<link rel="stylesheet" href="corp/css/m-company.css?v=16">
-<link rel="stylesheet" href="corp/css/m-assistant.css?v=16">
-<link rel="stylesheet" href="corp/css/theme.css?v=16">
+<link rel="stylesheet" href="corp/css/corp.css?v=17">
+<link rel="stylesheet" href="corp/css/m-marketing.css?v=17">
+<link rel="stylesheet" href="corp/css/m-sales.css?v=17">
+<link rel="stylesheet" href="corp/css/m-quotes.css?v=17">
+<link rel="stylesheet" href="corp/css/m-operations.css?v=17">
+<link rel="stylesheet" href="corp/css/m-stock.css?v=17">
+<link rel="stylesheet" href="corp/css/m-hr.css?v=17">
+<link rel="stylesheet" href="corp/css/m-pay.css?v=17">
+<link rel="stylesheet" href="corp/css/m-finance.css?v=17">
+<link rel="stylesheet" href="corp/css/m-money.css?v=17">
+<link rel="stylesheet" href="corp/css/m-company.css?v=17">
+<link rel="stylesheet" href="corp/css/m-assistant.css?v=17">
+<link rel="stylesheet" href="corp/css/theme.css?v=17">
 </head>
 <body class="fc locked">
 <aside id="fcSide"></aside>
@@ -347,8 +349,9 @@
   </form>
 </dialog>
 
-<script defer src="corp/isolate.js?v=16"></script>
-<script defer src="corp/edition.js?v=16"></script>
+<script defer src="corp/core/update.js?v=17"></script>
+<script defer src="corp/isolate.js?v=17"></script>
+<script defer src="corp/edition.js?v=17"></script>
 <script defer src="js/pwa.js?v=149"></script>
 <script defer src="js/lazy.js?v=148"></script>
 <script defer src="assets/logo.js"></script>
@@ -376,41 +379,41 @@
 <script defer src="js/aipanel.js?v=148"></script>
 <script defer src="js/cards.js?v=161"></script>
 <script defer src="js/app.js?v=161"></script>
-<script defer src="corp/core/base.js?v=16"></script>
-<script defer src="corp/core/rules.js?v=16"></script>
-<script defer src="corp/core/store.js?v=16"></script>
-<script defer src="corp/core/access.js?v=16"></script>
-<script defer src="corp/core/logic.js?v=16"></script>
-<script defer src="corp/core/bank.js?v=16"></script>
-<script defer src="corp/core/papers.js?v=16"></script>
-<script defer src="corp/core/payroll.js?v=16"></script>
-<script defer src="corp/core/nlp.js?v=16"></script>
-<script defer src="corp/core/ask.js?v=16"></script>
-<script defer src="corp/core/i18n.js?v=16"></script>
-<template id="words-ms" data-src="corp/words/ms.js?v=16"></template><template id="words-zh" data-src="corp/words/zh.js?v=16"></template>
+<script defer src="corp/core/base.js?v=17"></script>
+<script defer src="corp/core/rules.js?v=17"></script>
+<script defer src="corp/core/store.js?v=17"></script>
+<script defer src="corp/core/access.js?v=17"></script>
+<script defer src="corp/core/logic.js?v=17"></script>
+<script defer src="corp/core/bank.js?v=17"></script>
+<script defer src="corp/core/papers.js?v=17"></script>
+<script defer src="corp/core/payroll.js?v=17"></script>
+<script defer src="corp/core/nlp.js?v=17"></script>
+<script defer src="corp/core/ask.js?v=17"></script>
+<script defer src="corp/core/i18n.js?v=17"></script>
+<template id="words-ms" data-src="corp/words/ms.js?v=17"></template><template id="words-zh" data-src="corp/words/zh.js?v=17"></template>
 <script>flowWords();</script>
-<script defer src="corp/core/flows.js?v=16"></script>
-<script defer src="corp/core/alerts.js?v=16"></script>
-<script defer src="corp/core/ui.js?v=16"></script>
-<script defer src="corp/core/charts.js?v=16"></script>
-<script defer src="corp/core/docs.js?v=16"></script>
-<script defer src="corp/core/shell.js?v=16"></script>
-<script defer src="corp/data/brand-logo.js?v=16"></script>
-<script defer src="corp/data/light.js?v=16"></script>
-<script defer src="corp/modules/home.js?v=16"></script>
-<script defer src="corp/modules/marketing.js?v=16"></script>
-<script defer src="corp/modules/sales.js?v=16"></script>
-<script defer src="corp/modules/quotes.js?v=16"></script>
-<script defer src="corp/modules/operations.js?v=16"></script>
-<script defer src="corp/modules/stock.js?v=16"></script>
-<script defer src="corp/modules/hr.js?v=16"></script>
-<script defer src="corp/modules/pay.js?v=16"></script>
-<script defer src="corp/modules/finance.js?v=16"></script>
-<script defer src="corp/modules/money.js?v=16"></script>
-<script defer src="corp/modules/upload.js?v=16"></script>
-<script defer src="corp/modules/company.js?v=16"></script>
-<script defer src="corp/modules/assistant.js?v=16"></script>
-<script defer src="corp/modules/admin.js?v=16"></script>
-<script defer src="corp/start.js?v=16"></script>
+<script defer src="corp/core/flows.js?v=17"></script>
+<script defer src="corp/core/alerts.js?v=17"></script>
+<script defer src="corp/core/ui.js?v=17"></script>
+<script defer src="corp/core/charts.js?v=17"></script>
+<script defer src="corp/core/docs.js?v=17"></script>
+<script defer src="corp/core/shell.js?v=17"></script>
+<script defer src="corp/data/brand-logo.js?v=17"></script>
+<script defer src="corp/data/light.js?v=17"></script>
+<script defer src="corp/modules/home.js?v=17"></script>
+<script defer src="corp/modules/marketing.js?v=17"></script>
+<script defer src="corp/modules/sales.js?v=17"></script>
+<script defer src="corp/modules/quotes.js?v=17"></script>
+<script defer src="corp/modules/operations.js?v=17"></script>
+<script defer src="corp/modules/stock.js?v=17"></script>
+<script defer src="corp/modules/hr.js?v=17"></script>
+<script defer src="corp/modules/pay.js?v=17"></script>
+<script defer src="corp/modules/finance.js?v=17"></script>
+<script defer src="corp/modules/money.js?v=17"></script>
+<script defer src="corp/modules/upload.js?v=17"></script>
+<script defer src="corp/modules/company.js?v=17"></script>
+<script defer src="corp/modules/assistant.js?v=17"></script>
+<script defer src="corp/modules/admin.js?v=17"></script>
+<script defer src="corp/start.js?v=17"></script>
 </body>
 </html>

@@ -82,7 +82,7 @@
   .com-from .topsp { display: none; } .com-dates b { font-size: 17px; } .com-post p { -webkit-line-clamp: 1; } .com-req p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
 /* the bar of the notes check stays above the bottom tabs (they are there up to 900 px, taller on an iPhone); a phone on its side has no room for it to float */
-@media (max-width: 900px) { .com-bar { bottom: 74px; bottom: calc(62px + max(12px, env(safe-area-inset-bottom))); } }
+@media (max-width: 900px) { .com-bar { bottom: calc(62px + var(--low)); } }
 @media (max-height: 500px) { .com-bar { position: static; } }
 /* an upright tablet: the hours get the width, so a booking can still say its time */
 @media (min-width: 761px) and (max-width: 900px) { .com-hours, .com-row { grid-template-columns: 140px minmax(0, 1fr); } .com-row .com-th { padding-left: 12px; padding-right: 8px; } .com-row .iic { display: none; } .com-blk { padding: 3px 4px; } }

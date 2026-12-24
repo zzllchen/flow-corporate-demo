@@ -34,7 +34,7 @@
     return { m, p: pages.find((p) => p.id === r.page) || (r.page ? null : pages[0]) };
   }
 
-  let shown = '', last = '';
+  let shown = '', last = ''; const tried = new Set();
   function render(top) {
     const r = resolve(route), box = $('#fcPage'), key = route.mod + '/' + route.page + '/' + route.arg;
     const y = root.scrollY, keep = shown === key || (!shown && last === key) ? ui.place(box) : null; last = key;
@@ -48,7 +48,8 @@
     if (r.p.tool) { box.textContent = ''; tool(r.p.tool, r.p); } else {
       tool('');
       let node;
-      try { node = r.p.render(route.arg); } catch (e) { console.error(e); node = ui.page({ title: r.p.name }, ui.note('bad', 'Something went wrong on this page. Reload, or reset the demo data in Admin.')); }
+      const id = `${r.m.id}/${r.p.id || ''}`, draw = () => { try { return ui.drawing(() => r.p.render(route.arg)); } catch (e) { if (!ui.kept || tried.has(id)) throw e; tried.add(id); return ui.anew(() => r.p.render(route.arg)); } };      // after an update: a filter of the version before that this page does not know any more is dropped, once for each page
+      try { node = draw(); } catch (e) { console.error(e); node = ui.page({ title: r.p.name }, ui.note('bad', 'Something went wrong on this page. Reload, or reset the demo data in Admin.')); }
       if (shown === key && node.classList) node.style.animation = 'none';
       box.textContent = ''; box.append(node);
     }
@@ -118,7 +119,13 @@
 
   /* the New list. With the bar at the bottom (phones, tablets held upright) it is a sheet from the bottom, like every other panel: a list that has to find its own
      place beside the button can end up out of sight behind the bars of the browser */
-  const createMenu = (a) => (root.matchMedia('(max-width: 900px)').matches ? createSheet() : createList(a));
+  const plus = { touched: 0, clicked: 0, opened: 0, error: '', last: '', sheet: '' };      // what the + button of this phone did (the grey line under "Version")
+  function createMenu(a) {
+    const low = root.matchMedia('(max-width: 900px)').matches; plus.clicked++;
+    if (!low) { createList(a); return; }
+    try { createSheet(); } catch (e) { plus.error = String((e && e.message) || e).slice(0, 80); console.error(e); doc.querySelectorAll('dialog.newsheet:not([open])').forEach((d) => d.remove()); createList(a.isConnected ? a : $('#fcTabs .plus')); }
+    if (doc.querySelector('dialog.newsheet[open], .fmenu')) plus.opened++; setTimeout(() => { const d = doc.querySelector('dialog.newsheet[open] .pin, .fmenu'); plus.sheet = d ? 'sheet ' + Math.round(d.getBoundingClientRect().top) : ''; }, 400);
+  }
   function createSheet() {
     if (doc.querySelector('dialog.newsheet[open]')) return;
     const by = FC.group(allActions(), (x) => x.module), order = FC.edition.modules.filter((m) => by[m] && modules[m]);
@@ -138,7 +145,25 @@
       item('#btnInstall', 'Put Flow on my phone', 'phone'),      // My receipts, Claim reminders and Claim tool settings only served the old claim form, which left the menu with it (modules/pay.js)
       FC.can('admin', 'view') ? { name: 'Company settings', icon: 'building', run: () => go('admin') } : null,
       { name: 'Leave this session', icon: 'out', run: () => $('#btnSignOut').click() },
+      root.FlowUpdate && root.FlowUpdate.version ? { raw: T('Version {v}', { v: root.FlowUpdate.version }), icon: 'info', run: about } : null,
     ]);
+  }
+  /* which version this is, and a button to get the newest one by hand. The grey line is for a photo of the screen when something does not work on one phone only */
+  function about() {
+    const U = root.FlowUpdate, small = h('p', { class: 'verline' }); let st = 'look', since = 0;
+    const say = () => ({ look: 'Looking for a newer version', newest: 'This is the newest version', new: T('Version {v} is ready', { v: U.online() }), wait: 'Getting the new version', offline: 'No internet right now', full: 'The update has to wait: the browser is out of space. Remove some pictures first.', fail: 'That did not work. Try again in a minute.' }[st]);
+    const p = ui.panel({ title: T('Version {v}', { v: U.version }), center: true, live: false, class: 'ask', body: () => [h('p', { class: 'asktext', role: 'status' }, say()), st === 'new' && !U.safe ? ui.note('warn', 'This browser keeps nothing. The company on the screen now is lost when you update.') : null, small],
+      foot: (api) => (st === 'new' || st === 'wait' ? ui.btn(T('Get version {v}', { v: U.online() }), { kind: 'primary', icon: 'refresh', disabled: st === 'wait', onclick: async () => { if (Date.now() - since < 500) return; st = 'wait'; api.paint(); if (!await U.open()) { st = db.isFull() ? 'full' : 'fail'; api.paint(); } } }) : st === 'offline' || st === 'fail' ? ui.btn('Try again', { icon: 'refresh', onclick: look }) : ui.btn('Close', { onclick: () => api.close() })) });
+    function look() { st = 'look'; p.paint(); U.check().then((x) => { st = x; since = Date.now(); p.paint(); return phone(); }).then((x) => { small.textContent = x; }); }      // since: a tap meant for Close must not land on the button that has just taken its place
+    look();
+  }
+  async function phone() {
+    const n = root.navigator, ua = n.userAgent, vv = root.visualViewport, m = (r) => (r.exec(ua) || [])[1] || '', app = n.standalone || root.matchMedia('(display-mode: standalone)').matches;
+    let os = m(/OS (\d[\d_]*) like Mac/) ? 'iOS ' + m(/OS (\d[\d_]*) like Mac/).replace(/_/g, '.').replace(/^18\.[67].*/, '$& or newer') : m(/(Android [\d.]+|Windows|Macintosh|Linux)/), model = ''; const D = n.userAgentData;
+    if (D && D.getHighEntropyValues) try { const x = await D.getHighEntropyValues(['model', 'platformVersion']); model = x.model || ''; os = `${D.platform} ${parseInt(x.platformVersion, 10) || ''}`.trim(); } catch (e) { /* not told */ }
+    const b = [['Samsung Internet', /SamsungBrowser\/(\d+)/], ['Edge', /Edg\w*\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:CriOS|Chrome)\/(\d+)/], ['Safari', /Version\/([\d.]+)/]].find(([, r]) => r.test(ua));
+    return [[app ? 'Home Screen' : 'Browser', model, os, b ? b[0] + ' ' + m(b[1]) : '', `${root.innerWidth} × ${root.innerHeight}`],      // an iPhone stopped telling its version after 18.6
+      [vv ? `view ${Math.round(vv.height)}/${Math.round(vv.offsetTop)}` : '', `+ ${plus.touched}/${plus.clicked}/${plus.opened}`, plus.last, plus.sheet, plus.error, `online ${root.FlowUpdate.online() || '?'}`]].map((l) => l.filter(Boolean).join(' · ')).join('\n');
   }
   function become(id) {
     FC.setPref('user', id); ui.closeAll(); openMod = '';
@@ -201,13 +226,27 @@
     doc.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); if (!doc.querySelector('dialog.cmd')) command(); } if (e.key === 'Escape') doc.body.classList.remove('menu'); });
     $('#fcScrim').addEventListener('click', () => doc.body.classList.remove('menu'));
     /* the bar at the bottom of a phone: a tap that brings no click within a third of a second is carried out anyway. An iPhone keeps some taps near the bottom edge for
-       itself, and a bar that is drawn again under the finger loses the tap. The end of the touch is heard on the part that was touched, because that part may be gone from the page by then */
-    const bar = $('#fcTabs'); let late = 0;
-    doc.addEventListener('click', () => clearTimeout(late), true);
-    bar.addEventListener('touchstart', (e) => {
-      const b = e.target.closest('button'), t = e.touches[0], at = Date.now(); if (!b || e.touches.length > 1) return; const i = Array.from(bar.children).indexOf(b), x = t.clientX, y = t.clientY;
-      e.target.addEventListener('touchend', (z) => { const u = z.changedTouches[0]; if (Date.now() - at > 900 || Math.hypot(u.clientX - x, u.clientY - y) > 14) return; clearTimeout(late); late = setTimeout(() => { const n = bar.children[i]; if (n) n.click(); }, 330); }, { once: true, passive: true });
-    }, { passive: true });
+       itself, and a bar that is drawn again under the finger loses the tap. The finger is matched with the place of the buttons, whatever it is said to have touched; the end of
+       the touch is heard on the part that was touched, because that part may be gone from the page by then. A click that comes after all, too late, is not done a second time */
+    const bar = $('#fcTabs'), clear = () => bar.offsetHeight > 0 && !doc.body.classList.contains('menu') && !doc.querySelector('dialog[open], .fmenu'); let late = 0, made = null, turn = 0;
+    const spot = (x, y) => Array.from(bar.children).findIndex((b) => { const r = b.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= Math.min(r.top, b.firstChild.getBoundingClientRect().top) && y <= bar.getBoundingClientRect().bottom; });
+    doc.addEventListener('click', (e) => { clearTimeout(late); if (made && e.isTrusted && Date.now() - made.at < 700 && Math.hypot(e.clientX - made.x, e.clientY - made.y) < 30) { e.preventDefault(); e.stopImmediatePropagation(); } if (e.isTrusted) made = null; }, true);
+    doc.addEventListener('touchstart', (e) => {
+      const t = e.touches[0], x = t.clientX, y = t.clientY, at = Date.now(), top = root.scrollY, i = e.touches.length === 1 && clear() ? spot(x, y) : -1, mine = ++turn; clearTimeout(late); if (y > root.innerHeight - 160) plus.last = `touch ${Math.round(y)}, bar ${Math.round(bar.getBoundingClientRect().top)}`; if (i < 0) return; if (bar.children[i].classList.contains('plus')) plus.touched++;
+      e.target.addEventListener('touchend', (z) => {
+        const u = z.changedTouches[0]; if (turn !== mine || z.touches.length || Date.now() - at > 700 || Math.hypot(u.clientX - x, u.clientY - y) > 14 || Math.abs(root.scrollY - top) > 3) return;      // a second finger, a long press, a drag: nobody asked for the button
+        clearTimeout(late); late = setTimeout(() => { const n = clear() && bar.children[i]; if (n) { made = { x, y, at: Date.now() }; n.click(); } }, 330);
+      }, { once: true, passive: true });
+    }, { capture: true, passive: true });
+    /* iPhone: when the keyboard has gone, or the app comes back, the page can stay pushed up a little: the bar is then not where it is drawn, and a tap on it lands beside it. One pixel
+       there and, two pictures later, back puts it right. A page too short to move is made longer for that moment. Most typing is done in a panel, so it is looked at again when that closes */
+    const vv = root.visualViewport; let nudge = 0, keys = false;
+    const settle = () => { clearTimeout(nudge); nudge = setTimeout(() => {
+      const a = doc.activeElement, y = root.scrollY, b = doc.body.style, page = doc.documentElement, was = b.minHeight; if (vv.scale > 1.02 || doc.hidden || doc.querySelector('dialog[open]') || (a && a.matches('input, textarea, select')) || (!keys && vv.offsetTop < 1 && root.innerHeight - vv.height < 1)) return;
+      keys = false; if (page.scrollHeight < root.innerHeight + 2) b.minHeight = root.innerHeight + 2 + 'px';
+      root.scrollTo(0, y ? y - 1 : 1); root.requestAnimationFrame(() => root.requestAnimationFrame(() => { root.scrollTo(0, y); b.minHeight = was; }));
+    }, 350); };
+    if (vv && root.navigator.standalone !== undefined) { vv.addEventListener('resize', () => { if (root.innerHeight - vv.height > 120 && vv.scale < 1.02) keys = true; else if (keys) settle(); }); doc.addEventListener('focusout', settle); FC.on('panel-gone', settle); root.addEventListener('pageshow', settle); doc.addEventListener('visibilitychange', settle); }
     let queued = 0, drawnAt = 0, hit = null;
     FC.on('change', () => { if (!queued) queued = root.requestAnimationFrame(() => { queued = 0; drawnAt = Date.now(); if (!toolNow) render(); else paintNav(); }); });
     /* a double tap on a button that saves at once: the list has moved up by then and the second tap would land on the next line. A second tap on the same spot, right after the page was drawn again, does nothing; the keyboard is not touched (detail 0) */
@@ -215,6 +254,11 @@
     root.matchMedia('(max-width: 760px)').addEventListener('change', () => { if (!toolNow) render(); });
     FC.on('storage-full', () => ui.toast('This was not saved: the browser is out of space. Remove some pictures.', { tone: 'bad', ms: 8000 }));
     render();
+    /* the app has just replaced itself with a newer version: back at the place that was being read, without the page sliding in again */
+    const k = ui.kept; if (k && k.hash === root.location.hash) {
+      const n = $('#fcPage').firstElementChild, back = () => root.scrollTo(0, k.y), off = () => root.removeEventListener('load', back); if (n) n.style.animation = 'none';
+      if (k.y) { back(); root.requestAnimationFrame(back); root.addEventListener('load', back, { once: true }); ['touchstart', 'wheel', 'keydown'].forEach((e) => root.addEventListener(e, off, { once: true, passive: true })); }
+    }
     FC.emit('started');
   }
 

@@ -31,7 +31,7 @@ One pull request for one change. Small ones go live faster. To see a fresh demo 
 
 ## Rules
 
-- **Raise the `?v=` number** in `index.html` for the files you changed. Otherwise browsers keep showing the old copy.
+- **Leave the version number alone** (`?v=` in `index.html` and `corp/version.json`). The owner raises it when your change is published, and every phone and browser that has the app open then updates itself. A new file of yours in `corp/` gets the same number as the lines around it.
 - **New words go in both** `ms.js` and `zh.js`.
 - **At most ten of everything** in the sample company, and no list longer than ten lines.
 - **Check it at phone width** (390 px) and on a computer. Nothing cut off, nothing wider than the screen.
