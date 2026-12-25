@@ -79,6 +79,21 @@
   function replace(d) { D = fill(d); Object.keys(index).forEach((k) => delete index[k]); flush(); emit('change'); }
   const snapshot = () => JSON.stringify(D);
   const restore = (text) => replace(JSON.parse(text));
+  /* takes back one step and leaves what was saved since. before, after: the records around that step. false, and nothing moves: a record of that step was changed since, or something new leans on what it made */
+  function undo(before, after) {
+    const now = snapshot(); if (!after || now === after) { restore(before); return true; }
+    const B = JSON.parse(before), A = JSON.parse(after), C = JSON.parse(now), s = JSON.stringify, by = (l) => new Map((l || []).map((x) => [x.id, x])), gone = [], since = []; let ok = true;
+    COLLECTIONS.forEach((c) => {
+      const a = by(A[c]), b = by(B[c]), x = by(C[c]), mine = new Set([...a.keys(), ...b.keys()].filter((id) => s(a.get(id)) !== s(b.get(id))));
+      if (c !== 'log') x.forEach((r, id) => { if (s(r) !== s(a.get(id))) { if (mine.has(id)) ok = false; else since.push(s(r)); } });
+      if (!mine.size) return;
+      mine.forEach((id) => { if (c !== 'log') { if (a.has(id) && !x.has(id)) ok = false; if (!b.has(id)) gone.push(s(id)); } });
+      C[c] = C[c].filter((r) => !mine.has(r.id) || b.has(r.id)).map((r) => (mine.has(r.id) ? b.get(r.id) : r)); B[c].forEach((r, i) => { if (mine.has(r.id) && !x.has(r.id)) C[c].splice(i, 0, r); });
+    });
+    [...new Set(Object.keys(A.settings).concat(Object.keys(B.settings)))].forEach((k) => { if (s(A.settings[k]) === s(B.settings[k])) return; if (s(C.settings[k]) !== s(A.settings[k])) ok = false; else if (k in B.settings) C.settings[k] = B.settings[k]; else delete C.settings[k]; });
+    if (!ok || gone.some((id) => since.some((t) => t.includes(id)))) return false;
+    replace(C); return true;
+  }
   const size = () => snapshot().length;
 
   /* ---------- per person, per device: who is looking, language, menu ---------- */
@@ -93,7 +108,7 @@
     root.addEventListener('storage', (e) => { if (e.key === key() && e.newValue) { try { const d = JSON.parse(e.newValue); if (d.v > 1) { ahead = true; if (root.FlowUpdate) root.FlowUpdate.ask(); return; } D = fill(d); text = JSON.stringify(D); Object.keys(index).forEach((k) => delete index[k]); emit('change'); } catch (err) { /* half-written: the next one is read */ } } });      // the same company open in two tabs
   }
 
-  FC.db = { COLLECTIONS, load, flush, settle, isAhead: () => ahead, all, get, where, find, add, set, del, newId, nextNo, settings, setSettings, log, history, replace, snapshot, restore, size, batch, blank, changed, wipe, ready: () => !!D, isFull: () => full };
+  FC.db = { COLLECTIONS, load, flush, settle, isAhead: () => ahead, all, get, where, find, add, set, del, newId, nextNo, settings, setSettings, log, history, replace, snapshot, restore, undo, size, batch, blank, changed, wipe, ready: () => !!D, isFull: () => full };
   FC.pref = pref; FC.setPref = setPref; FC.loadPrefs = loadPrefs;
   if (typeof module !== 'undefined' && module.exports) module.exports = FC.db;
 })(typeof window !== 'undefined' ? window : globalThis);

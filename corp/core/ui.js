@@ -240,7 +240,7 @@
   function panel(o) {
     const d = h('dialog', { class: 'fpanel' + (o.wide ? ' wide' : '') + (o.center ? ' center' : '') + (o.class ? ' ' + o.class : '') });
     const titleEl = h('div', { class: 'ph-t' }), bodyEl = h('div', { class: 'pbody' }), footEl = h('div', { class: 'pfoot' }), toolEl = h('div', { class: 'ph-x' }), tools = [].concat(o.tools || []).filter(Boolean);
-    const api = { el: d, close, shut, paint, body: bodyEl, live: o.live !== false, saved: () => { first.clear(); used = false; } }; let back = null, seen = 0;
+    const api = { el: d, close, shut, paint, body: bodyEl, live: o.live !== false, saved: () => { first.clear(); used = false; next = Date.now(); } }; let back = null, seen = 0, next = 0;
     /* what somebody has typed or picked: every box as it was when it was touched for the first time */
     const keep = o.keep !== undefined ? o.keep : !!o.hold && !o.onclose, first = new Map(), val = (t) => (/^(checkbox|radio)$/.test(t.type) ? t.checked : t.value); let used = false;
     const touch = (e) => { const t = e.target; if (e.type === 'click') { if (t.closest('.fform button')) used = true; return; } if (!t.matches('input, textarea, select') || t.type === 'search') return; if (e.type !== 'focusin') used = true; if (!first.has(t)) first.set(t, e.type === 'focusin' ? val(t) : /^(checkbox|radio)$/.test(t.type) ? !t.checked : ''); };
@@ -259,7 +259,7 @@
       bodyEl.scrollTop = top; if (keep) keep();
     }
     let off = null, done = false;
-    d.addEventListener('click', (e) => { if (done && !(e.target.closest && e.target.closest('.toasts'))) { e.preventDefault(); e.stopPropagation(); } }, true);      // while the panel slides away its buttons are dead: a second tap on Save must not save twice
+    d.addEventListener('click', (e) => { if ((done || (e.detail && Date.now() - next < 400)) && !(e.target.closest && e.target.closest('.toasts'))) { e.preventDefault(); e.stopPropagation(); } }, true);      // while the panel slides away its buttons are dead: a second tap on Save must not save twice. The same when the next customer has just come in (saved()): the second tap was not meant for them
     const sideways = () => !narrow() && !o.center;
     function shut(ms) { if (done) return; const lost = !!keep && (typeof keep === 'function' ? !!keep(typed) : typed()); close(undefined, ms); if (lost) setTimeout(() => toast('Closed without saving', { icon: 'info', back: true, action: { label: 'Open it again', run: again } }), (ms || (narrow() ? 240 : 170)) + 20); }      // only when the sheet has gone: a screen reader hears nothing from the page behind an open one
     /* the same panel comes back, with every word, tick and place in it */
@@ -330,7 +330,9 @@
     lift(); fitKeys();
     setTimeout(gone, p.ms || (p.action ? 7000 : 3800));
   }
-  function undoable(text, fn) { const before = db.snapshot(); const r = db.batch(fn); toast(text, { undo: true, action: { label: 'Undo', run: () => { db.restore(before); toast('Put back as it was', { icon: 'refresh' }); } } }); return r; }
+  /* Undo takes back this step and leaves what was saved since (a reply, a new task). When that builds on this step it says so and leaves everything */
+  function back(before) { let after = ''; setTimeout(() => { after = db.snapshot(); }, 0); return () => { const ok = db.undo(before, after); toast(ok ? 'Put back as it was' : 'Something saved since builds on this, so it can\'t be undone', ok ? { icon: 'refresh' } : { tone: 'bad' }); return ok; }; }
+  function undoable(text, fn) { const before = db.snapshot(), r = db.batch(fn); toast(text, { undo: true, action: { label: 'Undo', run: back(before) } }); return r; }
 
   /* ---------- little menu under a button ---------- */
   function menu(anchor, items, o) {                     // o.two: a long list, in two columns without the small lines
@@ -486,5 +488,5 @@
   const wa = (phone, text) => { const n = (db.settings().demo ? '' : String(phone || '')).replace(/\D/g, '').replace(/^0/, '60'); root.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); };
   const mail = (to, subject, body) => root.open(`mailto:${db.settings().demo ? '' : encodeURIComponent(String(to || '').trim()).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`);      // the address is encoded, so an imported one can't add a hidden receiver
 
-  Object.assign(FC, { narrow, ui: { place, btn, linkBtn, word, pill, toneOf, tag, demo, aiTag, avatar, person, people, card, note, empty, kv, bar, raw, page, kpis, segments, state, forget, drawing, anew, pack, working, kept, table, setFilter, panel, closeAll, confirm, toast, undoable, menu, form, formPanel, board, timeline, historyOf, download, csv, saveCsv, copy, wa, mail, hue, initials, stack } });
+  Object.assign(FC, { narrow, ui: { place, btn, linkBtn, word, pill, toneOf, tag, demo, aiTag, avatar, person, people, card, note, empty, kv, bar, raw, page, kpis, segments, state, forget, drawing, anew, pack, working, kept, table, setFilter, panel, closeAll, confirm, toast, undoable, back, menu, form, formPanel, board, timeline, historyOf, download, csv, saveCsv, copy, wa, mail, hue, initials, stack } });
 })(window);

@@ -187,6 +187,7 @@
       const p = last && last.rows.find((x) => x.id === r.id), note = r.why || {}, end1 = share(e, month) < 1 && (e.lastDay || e.left), fp = end1 && end1.slice(0, 7) === month && FC.x && FC.x.finalPay ? FC.x.finalPay(e, end1) : null;
       if (p && r.basic !== p.basic && e.joined <= pm + '-01' && share(e, month) === 1 && !raiseOf(e, month)) add('bad', T('{who}: salary went from {a} to {b} with no record of who agreed', { who: e.name, a: FC.rm0(p.salary || p.basic), b: FC.rm0(r.salary || r.basic) }), 'raise');
       if (missed[r.id] && !note.late) add('wait', T('{who}: {n} days of unpaid leave in {m} were never taken off', { who: e.name, n: lateOf(e, month, missed[r.id]).days, m: FC.fMonth(pm + '-01') }), 'late');
+      const back = FC.x && FC.x.payBack ? FC.x.payBack(month)[r.id] : null; if (back) add('wait', T('{who}: {n} days of unpaid leave in {m} were taken off, but the leave was cancelled: {a} to give back', { who: e.name, n: back.days, m: FC.fMonth(pm + '-01'), a: FC.rm(back.sum) }));
       if (note.late && r.lateSum != null) { const L = lateOf(e, month, note.late), gap = r2(L.sum + L.allow - r.lateSum - (r.lateAllow || 0)); if (gap > 0.005) add('wait', T('{who}: {a} of unpaid leave in {m} is still to be taken off', { who: e.name, a: FC.rm(gap), m: FC.fMonth(pm + '-01') })); }
       if (fp && fp.leave > 0 && !note.leave) add('wait', T('{who}: last day {d}. {n} days of unused leave are worth {a}', { who: e.name, d: FC.fShort(end1), n: fp.unused, a: FC.rm(fp.leave) }), 'leaver');
     });

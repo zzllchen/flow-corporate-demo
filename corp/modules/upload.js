@@ -5,7 +5,7 @@
   const FC = root.FC, { h, icon, T, db, ui, rm, sum, r2, today, addDays } = FC, X = FC.x, F = FC.flow, M = FC.money;
   const mayInv = () => FC.sees('finance/invoices', 'edit'), mayBank = () => FC.sees('finance/bank', 'full'), isPdf = (f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || '');
   const NAME = { no: 'Invoice number', name: 'Customer', date: 'Date', due: 'Due date', total: 'Amount' };
-  const WHY = { picture: 'A scan, not text. Type it in', credit: 'A credit note. Make it on the invoice in Flow', bill: 'A bill to you. Add it under Supplier bills', other: 'Not an invoice', statement: 'A bank statement. Drop it in the other box', locked: 'It has a password', big: 'The file is too big', long: 'Too many pages', broken: 'It can\'t be opened', type: 'Only PDF files' };
+  const WHY = { picture: 'A scan, not text. Type it in', credit: 'A credit note. Make it on the invoice in Flow', bill: 'A bill to you. Add it under Supplier bills', other: 'Not an invoice', paid: 'Already paid: nothing left to collect', foreign: 'Not in ringgit. Type it in with the ringgit amount', statement: 'A bank statement. Drop it in the other box', locked: 'It has a password', big: 'The file is too big', long: 'Too many pages', broken: 'It can\'t be opened', type: 'Only PDF files' };
 
   /* ---------- the list of what was read: tick, correct, add ---------- */
   function review(files) {
@@ -27,7 +27,7 @@
     const foot = () => p && p.paint();
     p = ui.panel({ title: () => (st.busy ? T('Reading {a} of {b}', { a: Math.min(st.read + 1, st.of), b: st.of }) : st.of === 1 && rows.every((r) => r.s.state === 'not' && !['credit', 'bill', 'statement', 'other'].includes(r.v.why)) ? T('This file can\'t be read') : T('{n} invoices read', { n: rows.filter((r) => r.s.state !== 'not').length })), sub: () => (st.busy || !ready() ? '' : T('{a} to add', { a: rm(sum(chosen(), (r) => r.v.total)) })), wide: true, live: false, hold: true, class: 'upl', keep: () => rows.some((r) => ['ok', 'fill'].includes(r.s.state)), back: () => { if (st.busy) go(); }, onclose: () => { st.turn++; },
       body: () => [st.busy ? ui.bar(st.read / (st.of || 1)) : null, rows.length ? h('div', { class: 'upl-list' }, rows.slice().sort((a, b) => RANK[a.s.state] - RANK[b.s.state]).map(row)) : null],
-      foot: (api) => { const n = chosen().length; return [ui.btn('Cancel', { onclick: () => api.close() }), !st.busy && !ready() ? null : ui.btn(n === 1 ? T('Add 1 invoice') : T('Add {n} invoices', { n }), { kind: 'primary', icon: 'check', disabled: st.busy || !n, onclick: () => { const l = chosen().map((r) => Object.assign({}, r.v, { cusId: r.s.cus ? r.s.cus.id : '' })); ui.closeAll(); ui.undoable(n === 1 ? T('1 invoice added') : T('{n} invoices added', { n }), () => F.addInvoices(l)); } })]; } });
+      foot: (api) => { const n = chosen().length; return [ui.btn('Cancel', { onclick: () => api.close() }), !st.busy && !ready() ? null : ui.btn(n === 1 ? T('Add 1 invoice') : T('Add {n} invoices', { n }), { kind: 'primary', icon: 'check', disabled: st.busy || !n, onclick: () => { const l = chosen().map((r) => Object.assign({}, r.v, { cusId: r.s.cus ? r.s.cus.id : '' })), shut = l.find((v) => X.locked(v.date)); if (shut) { ui.toast(T('{m} is locked. Open it again under Reports, Month end', { m: FC.fMonth(shut.date) }), { tone: 'bad', ms: 6000 }); return; } ui.closeAll(); ui.undoable(n === 1 ? T('1 invoice added') : T('{n} invoices added', { n }), () => F.addInvoices(l)); } })]; } });
     async function go() {
       const me = ++st.turn;
       while (st.read < files.length) {

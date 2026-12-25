@@ -375,7 +375,8 @@
   function oneByOne(list) {
     const ids = list.map((w) => w.d.id), got = { sent: 0, skip: 0, lost: 0, rm: 0 }; let i = 0, cur = null;
     const load = () => { const d = db.get('deals', ids[i]); if (!d) { cur = null; return; } const m = words(d); cur = { d, c: cusOf(d), m, w: X.followWhy(d) || list[i], lang: m.texts[m.lang] ? m.lang : 'en', on: nextTry(m.sit).on, call: null, mine: {} }; cur.text = m.texts[cur.lang]; };
-    const step = (sent, shut) => { if (sent) { got.sent++; got.rm += cur.d.value; } else if (shut) got.lost++; else got.skip++; i++; if (i < ids.length) load(); p.saved(); p.paint(); p.body.scrollTop = 0; };
+    /* a call note that was typed and not saved is kept on the deal when the next customer comes */
+    const step = (sent, shut) => { const told = cur && cur.told ? cur.told.words() : ''; if (told) { const d = cur.d; ui.undoable('Saved in the notes', () => F.activity(d.id, d.cusId, 'note', told)); } if (sent) { got.sent++; got.rm += cur.d.value; } else if (shut) got.lost++; else got.skip++; i++; if (i < ids.length) load(); p.saved(); p.paint(); p.body.scrollTop = 0; };
     const send = (how) => { const { d, c, m, text, on } = cur; if (how === 'Email') ui.mail(c.email || '', m.subject, text); else ui.wa(db.settings().demo ? '' : c.phone, text); F.contact(d.id, { type: how === 'Email' ? 'email' : 'whatsapp', text, next: TRY[m.sit][1], nextOn: on }); ui.toast(T('Saved. Next try {d}', { d: FC.fDay(on) })); step(true); };
     load(); const names = { en: 'English', ms: 'Bahasa Malaysia', zh: '中文' }, end = () => i >= ids.length;
     const p = ui.panel({ title: () => (end() ? 'That is everyone' : 'Follow-ups'), sub: () => (end() ? '' : T('{a} of {b}', { a: i + 1, b: ids.length })), center: true, wide: true, live: false, hold: true, strip: true, class: 'sal-run',
