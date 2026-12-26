@@ -132,8 +132,8 @@
   }
 
   /* ================= Approval rules ================= */
-  const ONE = { claim: 'A claim', leave: 'A leave request', discount: 'A discounted quotation', purchase: 'A purchase order', payment: 'A supplier payment', payroll: 'The payroll', post: 'A marketing post' };
-  const MONEY = ['claim', 'discount', 'purchase', 'payment', 'payroll'], WHO = () => [{ id: 'manager', name: T('Their own manager') }].concat(Object.keys(FC.roles()).filter((r) => r !== 'staff').map((r) => ({ id: r, name: T(FC.roles()[r].name) }))), whoName = (b) => (WHO().find((x) => x.id === b) || { name: b }).name, PIC = { claim: 'receipt', leave: 'calendar', discount: 'percent', purchase: 'cart', payment: 'bank', payroll: 'coins', post: 'megaphone' };
+  const ONE = { claim: 'A claim', leave: 'A leave request', discount: 'A discounted quotation', purchase: 'A purchase order', payment: 'A supplier payment', expense: 'A large expense', payroll: 'The payroll', post: 'A marketing post' };
+  const MONEY = ['claim', 'discount', 'purchase', 'payment', 'expense', 'payroll'], WHO = () => [{ id: 'manager', name: T('Their own manager') }].concat(Object.keys(FC.roles()).filter((r) => r !== 'staff').map((r) => ({ id: r, name: T(FC.roles()[r].name) }))), whoName = (b) => (WHO().find((x) => x.id === b) || { name: b }).name, PIC = { claim: 'receipt', leave: 'calendar', discount: 'percent', purchase: 'cart', payment: 'bank', expense: 'receipt', payroll: 'coins', post: 'megaphone' };
   const holder = (by) => (by === 'manager' ? '' : FC.emp(A.approverFor(by, '').id)), stepText = (s, i) => { const w = whoName(s.by), a = rm0(s.over); return i ? (s.over ? T('then {w} above {a}', { w, a }) : T('then {w}', { w })) : s.over ? T('{w} above {a}', { w, a }) : w; };
   function editRule(r) {
     const steps = r.steps.map((s) => Object.assign({}, s)), money = MONEY.includes(r.kind), box = h('div', { class: 'stackv', style: { gap: '10px' } });

@@ -7,7 +7,7 @@
   FC.missing = new Set();                              // words without a translation, for whoever keeps the lists (corp/tests/words.test.js)
   const lang = () => FC.sayIn || FC.pref && FC.pref('lang', 'en') || 'en';      // sayIn: Ask Flow answers in the language of the question
   FC.lang = lang;
-  FC.translate = (s) => { const l = lang(); if (l === 'en' || !s) return s; const t = FC.words[l][s]; if (t === undefined) { if (/[A-Za-z]{2}/.test(s)) FC.missing.add(s); return s; } return t; };
+  FC.translate = (s) => { const l = lang(); if (l === 'en' || !s) return s; let t = FC.words[l][s]; const after = t === undefined && /^After (\d+) days$/.exec(s) /* the name of a billing stage */; if (after) t = (FC.words[l]['After {n} days'] || s).replace('{n}', after[1]); if (t === undefined) { if (/[A-Za-z]{2}/.test(s)) FC.missing.add(s); return s; } return t; };
   FC.setLang = (l) => { FC.setPref('lang', l); if (root.document) root.document.documentElement.lang = { en: 'en', ms: 'ms', zh: 'zh-Hans' }[l]; if (FC.refresh) FC.refresh(); };
   FC.dateWords = {
     ms: { mon: ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogos', 'Sep', 'Okt', 'Nov', 'Dis'], months: ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'], day: ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'] },

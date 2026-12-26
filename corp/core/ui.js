@@ -366,7 +366,7 @@
     const opts = (f) => (typeof f.options === 'function' ? f.options(v) : f.options || []).map((x) => (x && x.id !== undefined ? x : { id: x, name: String(x) }));
     const shows = () => fields.forEach((x) => { const r = refs[x.k || x.label]; if (x.show && r) r.wrap.hidden = !x.show(v); });
     /* what is wrong with a box, in a few words ('' when it is fine), and the line under the box that says so */
-    const wrong = (f) => { if (!f.k || !refs[f.k] || (f.show && !f.show(v))) return ''; const x = v[f.k]; if (f.need && (x == null || x === '' || (Array.isArray(x) && !x.length))) return PICKED.includes(f.type) ? 'Choose one' : 'Fill this in'; return f.test && x !== '' && x != null && !f.test(x, v) ? f.wrong || WRONG[f.type] || 'Check this' : ''; };
+    const wrong = (f) => { if (!f.k || !refs[f.k] || (f.show && !f.show(v))) return ''; const x = v[f.k]; if (f.need && (x == null || x === '' || (Array.isArray(x) && !x.length))) return PICKED.includes(f.type) ? 'Choose one' : 'Fill this in'; return f.test && x !== '' && x != null && !f.test(x, v) ? (typeof f.wrong === 'function' ? f.wrong(x, v) : f.wrong) || WRONG[f.type] || 'Check this' : ''; };
     function mark(f, say) {
       const w = refs[f.k].wrap, box = w.querySelector('input, select, textarea, [role=group]'), old = w.querySelector(':scope > .ferr'), native = box && !box.matches('[role=group]');
       w.classList.toggle('bad', !!say); if (old) old.remove();

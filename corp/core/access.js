@@ -38,10 +38,11 @@
     { kind: 'discount', name: 'Quotation discounts', steps: [{ over: 0, by: 'owner' }] },
     { kind: 'purchase', name: 'Purchase orders', steps: [{ over: 0, by: 'operations' }, { over: 5000, by: 'owner' }] },
     { kind: 'payment', name: 'Supplier payments', steps: [{ over: 0, by: 'finance' }, { over: 10000, by: 'owner' }] },
+    { kind: 'expense', name: 'Large expenses', steps: [{ over: 10000, by: 'owner' }] },
     { kind: 'payroll', name: 'Payroll', steps: [{ over: 0, by: 'owner' }] },
     { kind: 'post', name: 'Marketing posts', steps: [{ over: 0, by: 'owner' }] },
   ];
-  const rules = () => db.settings().approvalRules || RULES;
+  const rules = () => { const own = db.settings().approvalRules; return own ? own.concat(RULES.filter((r) => !own.some((x) => x.kind === r.kind))) : RULES; };      // a kind that came later than the company's own rules has its standard steps
   const handlers = {};
   const onDecision = (kind, fn) => { handlers[kind] = fn; };
 
@@ -64,15 +65,19 @@
     return steps.filter((s, i) => steps.findIndex((x) => x.id === s.id) === i);        // the same person is asked once
   }
   function request(o) {                                 // { kind, refId, title, amount, by, detail, checks: [{ tone, text }] }
-    const steps = route(o.kind, o.amount, o.by);
+    const steps = route(o.kind, o.rule == null ? o.amount : o.rule, o.by);      // rule: the sum that counts for the steps, when this one belongs to others
     const a = db.add('approvals', Object.assign({ status: steps.length ? 'Waiting' : 'Approved', step: 0, at: FC.now().toISOString(), checks: [] }, o, { steps }));
     if (!steps.length && handlers[a.kind]) handlers[a.kind](a, true, '');
     return a;
   }
+  // the title in the language of whoever reads it: the record keeps the English one
+  /* the small grey text too, where Flow wrote it; what a person wrote stays as it is */
+  const detail = (a) => { const t = String(a.detail || ''), T = FC.T; let m; if (FC.lang() === 'en') return t; if (a.kind === 'payroll' && (m = /^(\d+) people, (.+) to staff$/.exec(t))) return T('{n} people, {a} to staff', { n: m[1], a: m[2] }); if (a.kind === 'bank' && (m = /^On file: ([\s\S]*?)\nOn the bill: ([\s\S]*)\n(.*) phoned (.*) and spoke to (.*)\.$/.exec(t))) return `${T('On file: {a}', { a: m[1] })}\n${T('On the bill: {a}', { a: m[2] })}\n${T('{w} phoned {n} and spoke to {p}.', { w: m[3], n: m[4], p: m[5] })}`; return t; };
+  const title = (a) => { const t = String(a.title || ''), T = FC.T; let m; if (FC.lang() === 'en') return t; if (a.kind === 'bank' && (m = /^New bank account for (.+)$/.exec(t))) return T('New bank account for {s}', { s: m[1] }); if (a.kind === 'discount' && (m = /^(\S+): (\S+%) discount for (.+)$/.exec(t))) return T('{q}: {p} discount for {c}', { q: m[1], p: m[2], c: m[3] }); if (a.kind === 'leave' && (m = /^(.+): ([^:]+)$/.exec(t))) { const k = Object.values(FC.x.LEAVE).find((v) => v.toLowerCase() === m[2]); return k ? `${m[1]}: ${T(k)}` : t; } if (a.kind === 'payment') { if ((m = /^Pay (\d+) supplier bills$/.exec(t))) return T('Pay {n} supplier bills', { n: m[1] }); return (m = /^Pay (.+)$/.exec(t)) ? T('Pay {s}', { s: m[1] }) : t; } if (a.kind === 'payroll') { const r = FC.db.get('payruns', a.refId); return r ? T('Payroll for {m}', { m: FC.fMonth(r.month + '-01') }) : t; } return t; };
   const current = (a) => a.steps[a.step];
   // the turn of this person: named in the step, or standing in for somebody on leave today. Never their own request while somebody else could decide it
   const mine = (a, who) => { const u = who || me(), c = current(a); if (a.status !== 'Waiting' || !u || !c || (a.by === u.id && other(u.id))) return false; return c.id === u.id || (a.by !== u.id && (db.settings().standIns || {})[c.id] === u.id && !!onLeave(c.id, FC.today())); };
-  const FROM = { claim: TAB.claims, leave: TAB.leaves, payroll: TAB.payruns, discount: TAB.quotes, purchase: TAB.orders, payment: TAB.bills, bank: TAB.bills, post: TAB.posts };      // a request of a module or tab that is switched off rests until it is on again
+  const FROM = { claim: TAB.claims, leave: TAB.leaves, payroll: TAB.payruns, discount: TAB.quotes, purchase: TAB.orders, payment: TAB.bills, expense: TAB.expenses, bank: TAB.bills, post: TAB.posts };      // a request of a module or tab that is switched off rests until it is on again
   const waiting = (who) => db.where('approvals', (a) => mine(a, who) && (!FROM[a.kind] || has(FROM[a.kind])));
   const visible = (a, who) => { const u = who || me(); return u && (u.role === 'owner' || a.by === u.id || a.steps.some((s) => s.id === u.id) || mine(a, u)); };
   function decide(id, ok, note) {
@@ -94,6 +99,6 @@
   const first = (id) => { const e = db.get('employees', id); return e ? e.short || e.name.split(' ')[0] : ''; };
 
   Object.assign(FC, { LEVELS, ROLES, roles, me, level, can, has, tabOn, tabLocked, TAB, sees, seesCost, emp: name, empFirst: first, onLeave });
-  FC.approvals = { RULES, rules, route, request, decide, cancel, waiting, mine, visible, current, forRef, onDecision, approverFor };
+  FC.approvals = { title, detail, RULES, rules, route, request, decide, cancel, waiting, mine, visible, current, forRef, onDecision, approverFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = FC.approvals;
 })(typeof window !== 'undefined' ? window : globalThis);

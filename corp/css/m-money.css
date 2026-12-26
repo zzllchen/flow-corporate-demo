@@ -90,7 +90,7 @@
 .mon-tile .hbars { gap: 8px; }
 /* small pieces */
 .mon-why { font-size: 14px; color: var(--ink-2); } .mon-why summary { cursor: pointer; color: var(--blue); font-weight: 600; min-height: 32px; display: inline-flex; align-items: center; } .mon-why p { margin: 6px 0 0; line-height: 1.5; }
-.mon-call { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .mon-call b { font-size: 16px; color: var(--ink); }
+.mon-swap { color: var(--bad); font-size: 13px; } .mon-call { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .mon-call b { font-size: 16px; color: var(--ink); }
 .mon-up { display: flex; align-items: center; gap: 6px; font-weight: 600; } .mon-up .ic { width: 16px; height: 16px; }
 .mon-gone { display: inline-flex; align-items: center; gap: 10px; } .mon-gone .fbar { width: 120px; }
 .mon-reg { display: grid; gap: 6px; margin-bottom: 14px; } .mon-reg small { font-size: 13.5px; }

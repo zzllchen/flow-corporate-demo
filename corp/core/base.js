@@ -9,6 +9,7 @@
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = (s) => { const t = String(s); if (t.length > 10 && t.endsWith('Z')) { const z = new Date(t); if (!isNaN(z)) return new Date(z.getFullYear(), z.getMonth(), z.getDate()); } const [y, m, d] = t.slice(0, 10).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };      // a full time stamp is in world time: before 8 in the morning its first ten letters are still yesterday
+  FC.whole = (s) => String(s || '').replace(/ /g, '\u00a0').replace(/-/g, '\u2011');      // a phone number that stays on one line
   FC.now = () => new Date();                       // tests replace this
   const today = () => iso(FC.now());
   const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
